@@ -73,7 +73,8 @@ flowchart LR
     CUR --> BLD["03. Builder<br/>(Leo · Prototype & Tests)"]
     BLD --> VER["04. Verifier<br/>(Som · AST Guard + python -I Sandbox)"]
     VER -- "Up to 3 attempts total" --> BLD
-    VER --> ARC["05. Archivist<br/>(Nayeon · Notes & Webhook)"]
+    VER --> ARC["05. Archivist<br/>(Nayeon · Notes & Lab Report)"]
+    ARC --> REP["06. Reporter<br/>(Aina · Tech News & Prompts)"]
     ARC --> DC3["Discord #3f-ai-rnd-lab"]
     ARC --> NOTES["research-notes/&lt;date&gt;-&lt;slug&gt;/brief.md"]
     GHA3 --> WR3["shared/status_writer.py"]
@@ -103,13 +104,13 @@ flowchart LR
 ![NOWORK PARK 1F Agent Roster](assets/agent-roster.jpeg)
 
 ### `3F` — AI R&D Lab (`#3f-ai-rnd-lab`)
-![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg)
+![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg?v=15e213e)
 
 | Floor | Wing | Status | Agents / Scope |
 | :--- | :--- | :--- | :--- |
 | **`1F`** | **Market Briefing Wing** | **Active (5/5)** | `01 Carl` (Scout), `02 Shirone` (Quant), `03 Angie` (Analyst), `04 Karin` (Auditor), `05 Gewon` (Secretary) |
 | **`2F`** | **Quant & Portfolio Wing** | Planned | Portfolio risk metrics, allocation tracking, and quantitative screening |
-| **`3F`** | **AI R&D Lab** | **Active (5/5)** | `01 Kyle` (Radar), `02 Nami` (Curator), `03 Leo` (Builder), `04 Som` (Verifier), `05 Nayeon` (Archivist) |
+| **`3F`** | **AI R&D Lab** | **Active (6/6)** | `01 Kyle` (Radar), `02 Nami` (Curator), `03 Leo` (Builder), `04 Som` (Verifier), `05 Nayeon` (Archivist), `06 Aina` (Reporter) |
 
 ---
 
@@ -133,7 +134,7 @@ stock-briefing-agents/
 │   ├── morning_briefing.yml   # 1F scheduled briefing (07:23 ICT Tue–Sat)
 │   └── floor3_rnd.yml         # 3F AI R&D Lab workflow (06:47 ICT Mon/Wed/Sat)
 ├── assets/
-│   ├── 3f-noworkgroup.jpeg    # 3F 5-agent team banner (Kyle to Nayeon)
+│   ├── 3f-noworkgroup.jpeg    # 3F 6-agent team banner (Kyle to Aina)
 │   ├── agent-roster.jpeg      # 1F 5-agent team banner (Carl to Gewon)
 │   ├── briefing-sample.png    # Sample 1F Discord briefing screenshot
 │   ├── briefing-3f-sample.png # Sample 3F verified Discord digest screenshot
