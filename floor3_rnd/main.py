@@ -42,6 +42,7 @@ FLOOR3_AGENTS_TEMPLATE = [
     {"step": "03", "id": "f3-builder", "name": "Leo", "role": "BUILDER", "portrait": "./assets/portraits/leo.png", "sprite": "./assets/sprites/leo-chibi.png"},
     {"step": "04", "id": "f3-verifier", "name": "Som", "role": "VERIFIER", "portrait": "./assets/portraits/som.png", "sprite": "./assets/sprites/som-chibi.png"},
     {"step": "05", "id": "f3-archivist", "name": "Nayeon", "role": "ARCHIVIST", "portrait": "./assets/portraits/nayeon.png", "sprite": "./assets/sprites/nayeon-chibi.png"},
+    {"step": "06", "id": "f3-aina", "name": "Aina", "role": "REPORTER", "portrait": "./assets/portraits/aina.png", "sprite": "./assets/sprites/aina-chibi.png"},
 ]
 
 
@@ -484,41 +485,7 @@ def run_floor3_pipeline() -> None:
     prompt_items = [r for r in radar_items[:8] if _classify_rnd_lane(r) == "PROMPT"]
     tech_items = [r for r in radar_items[:8] if _classify_rnd_lane(r) != "PROMPT"]
 
-    dispatch_results: list[str] = []
-    if prompt_items:
-        target_prompts = webhook_prompts or webhook
-        prompt_msg = _format_lane_briefing(
-            heading="Prompts & Papers Briefing",
-            date_str=date_str,
-            tldr=prompt_tldr,
-            items=prompt_items,
-            default_tag="Prompt",
-        )
-        ok_p, detail_p = _post_discord_webhook(target_prompts, prompt_msg)
-        tag_p = "prompts" if webhook_prompts else "prompts->rnd"
-        print(f"[3F] Discord ({tag_p}): sent={ok_p} ({detail_p})")
-        dispatch_results.append(f"{tag_p}:{detail_p}")
-    else:
-        print("[3F] Discord (prompts): skipped (0 items)")
-        dispatch_results.append("prompts:skip(0)")
-
-    if tech_items:
-        target_tech = webhook_tech or webhook
-        tech_msg = _format_lane_briefing(
-            heading="Tech & Systems Briefing",
-            date_str=date_str,
-            tldr=tech_tldr,
-            items=tech_items,
-            default_tag="Tech",
-        )
-        ok_t, detail_t = _post_discord_webhook(target_tech, tech_msg)
-        tag_t = "tech" if webhook_tech else "tech->rnd"
-        print(f"[3F] Discord ({tag_t}): sent={ok_t} ({detail_t})")
-        dispatch_results.append(f"{tag_t}:{detail_t}")
-    else:
-        print("[3F] Discord (tech): skipped (0 items)")
-        dispatch_results.append("tech:skip(0)")
-
+    # Step 05 — Nayeon: archive research notes & post Lab report to #3f-ai-rnd-lab
     lab_msg = _format_lab_report(
         date_str=date_str,
         badge=badge,
@@ -534,16 +501,58 @@ def run_floor3_pipeline() -> None:
     )
     ok_l, detail_l = _post_discord_webhook(webhook, lab_msg)
     print(f"[3F] Discord (lab): sent={ok_l} ({detail_l})")
-    dispatch_results.append(f"lab:{detail_l}")
-    discord_detail = " | ".join(dispatch_results)
-
-    updated_seen = set(radar_data["existing_seen_ids"]) | set(radar_data["candidate_ids"])
-    save_seen_ids(updated_seen, DEFAULT_SEEN_PATH)
 
     statuses["05"] = {
         "status": "done",
         "duration_sec": round(time.perf_counter() - ta, 2),
-        "summary": f"Saved research-notes/{date_str}-{slug} · Discord: {discord_detail}",
+        "summary": f"Saved research-notes/{date_str}-{slug} · Lab Discord: {detail_l}",
+    }
+
+    # Step 06 — Aina: dispatch #3f-tech-news & #3f-prompts-paper
+    t_aina = time.perf_counter()
+    aina_results: list[str] = []
+    if prompt_items:
+        target_prompts = webhook_prompts or webhook
+        prompt_msg = _format_lane_briefing(
+            heading="Prompts & Papers Briefing",
+            date_str=date_str,
+            tldr=prompt_tldr,
+            items=prompt_items,
+            default_tag="Prompt",
+        )
+        ok_p, detail_p = _post_discord_webhook(target_prompts, prompt_msg)
+        tag_p = "prompts" if webhook_prompts else "prompts->rnd"
+        print(f"[3F] Discord ({tag_p}): sent={ok_p} ({detail_p})")
+        aina_results.append(f"{tag_p}:{detail_p}")
+    else:
+        print("[3F] Discord (prompts): skipped (0 items)")
+        aina_results.append("prompts:skip(0)")
+
+    if tech_items:
+        target_tech = webhook_tech or webhook
+        tech_msg = _format_lane_briefing(
+            heading="Tech & Systems Briefing",
+            date_str=date_str,
+            tldr=tech_tldr,
+            items=tech_items,
+            default_tag="Tech",
+        )
+        ok_t, detail_t = _post_discord_webhook(target_tech, tech_msg)
+        tag_t = "tech" if webhook_tech else "tech->rnd"
+        print(f"[3F] Discord ({tag_t}): sent={ok_t} ({detail_t})")
+        aina_results.append(f"{tag_t}:{detail_t}")
+    else:
+        print("[3F] Discord (tech): skipped (0 items)")
+        aina_results.append("tech:skip(0)")
+
+    updated_seen = set(radar_data["existing_seen_ids"]) | set(radar_data["candidate_ids"])
+    save_seen_ids(updated_seen, DEFAULT_SEEN_PATH)
+
+    aina_detail = " | ".join(aina_results)
+    statuses["06"] = {
+        "status": "done",
+        "duration_sec": round(time.perf_counter() - t_aina, 2),
+        "summary": f"Dispatched {len(tech_items)} tech + {len(prompt_items)} prompts · {aina_detail}",
     }
     _flush_status(statuses, floor_start)
 
@@ -563,7 +572,7 @@ def _flush_status(statuses: dict[str, dict[str, Any]], floor_start: float) -> No
     repo = os.getenv("GITHUB_REPOSITORY", "")
     run_id = os.getenv("GITHUB_RUN_ID", "")
     if repo and run_id:
-        run_url = f"[https://github.com/](https://github.com/){repo}/actions/runs/{run_id}"
+        run_url = f"https://github.com/{repo}/actions/runs/{run_id}"
 
     update_floor_status(
         floor_num=3,
