@@ -372,7 +372,7 @@ def synthesizer_node(state: AgentState):
         ("system", """You are the SYNTHESIZER compiling a sharp, high-signal 2-minute Morning Briefing for Discord.
 
 Style & Formatting Rules (STRICT):
-1. Write in natural, executive Thai; keep financial/technical terms in English.
+1. Write in crisp, natural US English in an executive equity-research tone.
 2. Signal over Noise: Cut ALL filler, disclaimers, "Data Audit & Gaps", and complaints about missing data or secondary sources. Never complain about missing portfolio weights, SEC filings, or extended-hours data.
 3. Discord Link Hygiene: Format every news citation as a masked link with angle brackets so Discord hides ugly preview boxes, e.g. [Reuters](<https://...>).
 4. Keep the entire briefing crisp and scannable (target ~2,200–3,200 characters total).
