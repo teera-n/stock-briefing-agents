@@ -4,9 +4,9 @@
   <p><strong>Multi-Agent Briefing System &amp; 3D Telemetry Campus</strong></p>
   <p>
     An automated multi-agent AI platform built with <strong>Python</strong> and <strong>LangGraph</strong>
-    that runs scheduled US market briefings (<code>1F</code>, Tue–Sat ICT) and autonomous AI R&amp;D lab cycles
-    (<code>3F</code>, Mon/Wed/Sat ICT), delivers verified digests to Discord, and visualizes every run on an
-    interactive <strong>3D Agent Campus</strong> via GitHub Pages.
+    that runs scheduled US market briefings (<code>1F</code>, 07:00 ICT Tue–Sat) and autonomous AI R&amp;D lab cycles
+    (<code>3F</code>, 06:50 ICT Mon/Wed/Sat) triggered via <strong>cron-job.org</strong>, delivers verified digests across
+    dedicated Discord channels, and visualizes every run on an interactive <strong>3D Agent Campus</strong> via GitHub Pages.
   </p>
   <p>
     <a href="https://github.com/teera-n/stock-briefing-agents/actions/workflows/morning_briefing.yml"><img src="https://github.com/teera-n/stock-briefing-agents/actions/workflows/morning_briefing.yml/badge.svg" alt="Morning Stock Briefing" /></a>
@@ -32,20 +32,24 @@
 ## Visual Showcase
 
 ### 1. NOWORK PARK — Interactive 3D Telemetry Dashboard
-Each workflow run serializes agent timings, summaries, and status metadata into `docs/status.json` (`status_writer.py` for `1F` and `shared/status_writer.py` for `3F`), powering a zero-backend 3D replay dashboard hosted on GitHub Pages.
+Each workflow run serializes agent timings, summaries, and status metadata into `docs/status.json` (`status_writer.py` for `1F` and `shared/status_writer.py` for `3F`), powering a zero-backend 3D replay dashboard hosted on GitHub Pages—including the circular Apple Park-inspired `3F` R&D pavilion centered around `AI CORE`.
 
 | Campus View (`HQ`) | Latest Run Replay (`1F — Market Briefing Wing`) |
 | :---: | :---: |
-| ![NOWORK PARK HQ](assets/dashboard-hq.png) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png) |
+| ![NOWORK PARK HQ](assets/dashboard-hq.png) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png?v=20261227) |
 
 #### Latest Run Replay (`3F — AI R&D Lab`)
-![NOWORK PARK 3F Replay](assets/dashboard-3f.png)
+![NOWORK PARK 3F Replay](assets/dashboard-3f.png?v=20261227)
 
-### 2. Automated Discord Delivery (`#1f-stock-news` & `#3f-ai-rnd-lab`)
+### 2. Automated Discord Delivery (`#1f-stock-news`, `#3f-ai-rnd-lab`, `#3f-tech-news` & `#3f-prompts-paper`)
 
 | `1F` Morning Stock Briefing (`#1f-stock-news`) | `3F` AI R&D Lab Digest (`#3f-ai-rnd-lab`) |
 | :---: | :---: |
-| ![Morning Stock Briefing Sample](assets/briefing-sample.png) | ![Floor 3 AI R&D Lab Sample](assets/briefing-3f-sample.png) |
+| ![Morning Stock Briefing Sample](assets/briefing-sample.png?v=20261227-2) | ![Floor 3 AI R&D Lab Sample](assets/briefing-3f-sample.png?v=20261227) |
+
+| `3F` Tech & Systems Briefing (`#3f-tech-news`) | `3F` Prompts & Papers Briefing (`#3f-prompts-paper`) |
+| :---: | :---: |
+| ![Floor 3 Tech News Sample](assets/briefing-3f-news.png) | ![Floor 3 Prompts and Papers Sample](assets/briefing-3f-prompts.png) |
 
 ---
 
@@ -54,7 +58,8 @@ Each workflow run serializes agent timings, summaries, and status metadata into 
 ### `1F` — Market Briefing Wing (`morning_briefing.yml`)
 ```mermaid
 flowchart LR
-    GHA["GitHub Actions<br/>(07:23 ICT · Tue–Sat)"] --> DIR["01. Director<br/>(Carl · Scout)"]
+    CRON["cron-job.org<br/>(07:00 ICT · Tue–Sat)"] --> GHA["GitHub Actions<br/>(workflow_dispatch)"]
+    GHA --> DIR["01. Director<br/>(Carl · Scout)"]
     DIR --> ORC["02. Orchestrator<br/>(Shirone · Quant)"]
     ORC --> MKT["03. Market Intel<br/>(Angie · Analyst)<br/>Parallel yfinance + Tavily"]
     MKT --> SYN["04. Synthesizer<br/>(Karin · Auditor)"]
@@ -68,7 +73,8 @@ flowchart LR
 ### `3F` — AI R&D Lab (`floor3_rnd.yml`)
 ```mermaid
 flowchart LR
-    GHA3["GitHub Actions<br/>(06:47 ICT · Mon/Wed/Sat)"] --> RAD["01. Radar<br/>(Kyle · HN / HF / arXiv)"]
+    CRON3["cron-job.org<br/>(06:50 ICT · Mon/Wed/Sat)"] --> GHA3["GitHub Actions<br/>(workflow_dispatch)"]
+    GHA3 --> RAD["01. Radar<br/>(Kyle · HN / HF / arXiv)"]
     RAD --> CUR["02. Curator<br/>(Nami · PROMPT/TECH + JSON Retry)"]
     CUR --> BLD["03. Builder<br/>(Leo · Prototype & Tests)"]
     BLD --> VER["04. Verifier<br/>(Som · AST Guard + python -I Sandbox)"]
@@ -77,6 +83,7 @@ flowchart LR
     ARC --> REP["06. Reporter<br/>(Aina · Tech News & Prompts)"]
     ARC --> DC3["Discord #3f-ai-rnd-lab"]
     ARC --> NOTES["research-notes/&lt;date&gt;-&lt;slug&gt;/brief.md"]
+    REP --> DC3N["Discord #3f-tech-news &amp;<br/>#3f-prompts-paper"]
     GHA3 --> WR3["shared/status_writer.py"]
     WR3 --> JSON3["docs/status.json"]
     JSON3 --> GHP3["GitHub Pages<br/>(NOWORK PARK 3D Replay)"]
@@ -86,15 +93,15 @@ flowchart LR
 
 ## Key Features
 
-- **Dual-Wing Multi-Agent Architecture:** Runs `1F` US market briefings via a **LangGraph** pipeline (`Director` → `Orchestrator` → `Market Intel` → `Synthesizer` → `Delivery`) alongside `3F` autonomous AI R&D lab cycles via a dedicated **Python + `langchain-google-genai`** pipeline (`Radar` → `Curator` → `Builder` ↔ `Verifier` → `Archivist`).
+- **Dual-Wing Multi-Agent Architecture:** Runs `1F` US market briefings via a **LangGraph** pipeline (`Director` → `Orchestrator` → `Market Intel` → `Synthesizer` → `Delivery`) alongside `3F` autonomous AI R&D lab cycles via a dedicated **Python + `langchain-google-genai`** pipeline (`Radar` → `Curator` → `Builder` ↔ `Verifier` → `Archivist` → `Reporter`).
 - **Parallel Data Ingestion & Proxy Fallbacks (`1F`):** Fetches benchmarks, stock history, and 24h Tavily news concurrently with `ThreadPoolExecutor`, backed by period retries and ETF proxy fallbacks (`^GSPC` → `SPY`, `^NDX` → `QQQ`, `^SOX` → `SOXX`) to prevent silent `N/A` benchmark gaps.
-- **Benchmark, Alpha & Target Alerts (`1F`):** Computes daily (`1D%`), weekly (`5D%`), and relative volume (`20D avg`) against `S&P 500`, `Nasdaq 100`, and `SOX`, plus percentage distance from watchlist target entry levels.
+- **Benchmark, Alpha & Target Alerts (`1F`):** Computes daily (`1D%`), weekly (`5D%`), relative volume (`20D avg`), and alpha (bps) against `S&P 500`, `Nasdaq 100`, and `SOX`, plus percentage distance from watchlist target entry levels and upcoming earnings dates.
 - **Multi-Source R&D Radar (`3F`):** Scans Hacker News, Hugging Face Daily Papers, and arXiv AI feeds with persistent deduplication in `floor3_rnd/data/seen_items.json`.
 - **Self-Verifying Code Sandbox (`3F`):** Prototypes generated by `03 Builder` pass an AST safety guard and run inside an isolated `python -I` temp directory with explicit `sys.path` injection and tail-error traceback reporting (up to 3 attempts total, max 2 retries).
 - **Hardened LLM JSON Parsing (`3F`):** Combines deterministic text repair (`_repair_json_text`), `json.JSONDecoder(strict=False).raw_decode`, and `ast.literal_eval` fallbacks with a retry loop (`_invoke_json`, `max_attempts=2`) that feeds parse errors back to the model.
-- **Interactive 3D Agent Campus (`NOWORK PARK`):** Visualizes agent handoffs, per-step latency, custom portraits, transparent chibi sprites, and run logs directly on GitHub Pages with campus (`HQ`) and floor (`1F`–`3F`) navigation.
-- **Smart Discord Delivery:** Splits long Markdown reports under Discord's 2,000-character limit (`1F`), separates `[PROMPT]` / `[TECH]` lanes with reachability checks (`3F`), and suppresses noisy link embed previews.
-- **Peak-Aware Cloud Automation:** Runs `1F` at `07:23 ICT` (`23 0 * * 2-6` UTC, Tue–Sat) and `3F` at `06:47 ICT` (`47 23 * * 0,2,5` UTC, Mon/Wed/Sat, `Asia/Bangkok` dates) under a shared `nowork-park-pipeline` concurrency group to avoid `00:00 UTC` spikes and `docs/status.json` conflicts.
+- **Interactive 3D Agent Campus (`NOWORK PARK`):** Visualizes agent handoffs, per-step latency, custom portraits, transparent chibi sprites, and run logs directly on GitHub Pages with campus (`HQ`) and floor (`1F`–`3F`) navigation, including the circular `3F` AI R&D pavilion.
+- **Multi-Channel Discord Delivery:** Splits long Markdown reports under Discord's 2,000-character limit (`1F` → `#1f-stock-news`), routes verified R&D lab reports (`Nayeon` → `#3f-ai-rnd-lab`) separately from `[TECH]` and `[PROMPT]` dispatches (`Aina` → `#3f-tech-news` & `#3f-prompts-paper`) with reachability checks, and suppresses noisy link embed previews.
+- **Precision External Cron Automation:** Triggered on time via **cron-job.org** calling the GitHub Actions `workflow_dispatch` API at `06:50 ICT` (`3F`, Mon/Wed/Sat) and `07:00 ICT` (`1F`, Tue–Sat), bypassing GitHub native cron queue delays while sharing a `nowork-park-pipeline` concurrency group to prevent `docs/status.json` conflicts.
 
 ---
 
@@ -103,8 +110,8 @@ flowchart LR
 ### `1F` — Market Briefing Wing (`#1f-stock-news`)
 ![NOWORK PARK 1F Agent Roster](assets/agent-roster.jpeg)
 
-### `3F` — AI R&D Lab (`#3f-ai-rnd-lab`)
-![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg?v=noworkpark-6)
+### `3F` — AI R&D Lab (`#3f-ai-rnd-lab`, `#3f-tech-news`, `#3f-prompts-paper`)
+![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg?v=noworkpark-v2)
 
 | Floor | Wing | Status | Agents / Scope |
 | :--- | :--- | :--- | :--- |
@@ -121,8 +128,8 @@ flowchart LR
 - **Data & Research Sources:** `yfinance`, Tavily Search API (`1F`); Hacker News API, Hugging Face Daily Papers API, arXiv API (`3F`)
 - **Verification Sandbox:** Python `ast` guard + isolated subprocess execution (`python -I`)
 - **3D Dashboard & Hosting:** Three.js via CDN (import maps, Safari 16.4+), Vanilla JS (`docs/index.html`) with a text fallback if WebGL/CDN is unavailable, GitHub Pages
-- **Notification:** Discord Webhooks
-- **Automation & CI/CD:** GitHub Actions (Python 3.11 for `3F`, Python 3.12 for `1F`)
+- **Notification:** Discord Webhooks (`#1f-stock-news`, `#3f-ai-rnd-lab`, `#3f-tech-news`, `#3f-prompts-paper`)
+- **Automation & CI/CD:** `cron-job.org` (`workflow_dispatch` API triggers) + GitHub Actions (Python 3.11 for `3F`, Python 3.12 for `1F`)
 
 ---
 
@@ -131,13 +138,15 @@ flowchart LR
 ```text
 stock-briefing-agents/
 ├── .github/workflows/
-│   ├── morning_briefing.yml   # 1F scheduled briefing (07:23 ICT Tue–Sat)
-│   └── floor3_rnd.yml         # 3F AI R&D Lab workflow (06:47 ICT Mon/Wed/Sat)
+│   ├── morning_briefing.yml   # 1F workflow (07:00 ICT Tue–Sat via cron-job.org)
+│   └── floor3_rnd.yml         # 3F AI R&D Lab workflow (06:50 ICT Mon/Wed/Sat via cron-job.org)
 ├── assets/
 │   ├── 3f-noworkgroup.jpeg    # 3F 6-agent team banner (Kyle to Aina)
 │   ├── agent-roster.jpeg      # 1F 5-agent team banner (Carl to Gewon)
 │   ├── briefing-sample.png    # Sample 1F Discord briefing screenshot
 │   ├── briefing-3f-sample.png # Sample 3F verified Discord digest screenshot
+│   ├── briefing-3f-news.png   # Sample 3F #3f-tech-news dispatch screenshot
+│   ├── briefing-3f-prompts.png # Sample 3F #3f-prompts-paper dispatch screenshot
 │   ├── dashboard-hq.png       # NOWORK PARK 3D campus screenshot
 │   ├── dashboard-1f.png       # 1F latest run replay & inspector screenshot
 │   ├── dashboard-3f.png       # 3F latest run replay & inspector screenshot
@@ -151,7 +160,7 @@ stock-briefing-agents/
 │   └── status.json            # Auto-updated telemetry from latest CI runs
 ├── floor3_rnd/
 │   ├── data/seen_items.json   # Deduplication state for HN/HF/arXiv radar
-│   ├── main.py                # 3F pipeline, JSON repair & retry loop
+│   ├── main.py                # 3F 6-agent pipeline, JSON repair & retry loop
 │   ├── prompts.py             # System & step prompts for 3F agents
 │   ├── sandbox.py             # AST guard & isolated python -I test runner
 │   └── sources.py             # Hacker News, Hugging Face & arXiv fetchers
@@ -215,17 +224,20 @@ python -m floor3_rnd.main
 
 ---
 
-## Automated Deployment (GitHub Actions & Pages)
+## Automated Deployment (cron-job.org, GitHub Actions & Pages)
 
 1. Go to **Settings → Secrets and variables → Actions** and add:
    - `GOOGLE_API_KEY` (`1F` & `3F`)
    - `TAVILY_API_KEY` (`1F`)
    - `DISCORD_WEBHOOK_URL` (`1F`)
-   - `DISCORD_WEBHOOK_RND` (`3F`)
+   - `DISCORD_WEBHOOK_RND` (`3F` lab report) and any channel-specific webhook secrets for `#3f-tech-news` / `#3f-prompts-paper`
    - Optional for `3F`: `GEMINI_API_KEY`, `GEMINI_MODEL`
-2. Ensure **Actions** workflow permissions allow writing back telemetry (`contents: write` or **Settings → Actions → General → Read and write permissions**).
-3. Enable **GitHub Pages** under **Settings → Pages** pointing to the `main` branch (`/docs` folder).
-4. Both workflows commit updated state automatically (`1F` commits `docs/status.json`; `3F` commits `docs/status.json`, `floor3_rnd/data/seen_items.json`, and `research-notes/<date>-<slug>/brief.md`), refreshing the 3D dashboard on every run.
+2. Configure **cron-job.org** to send authenticated `POST` requests to GitHub's `workflow_dispatch` endpoint (using a fine-grained PAT with **Actions: Write**):
+   - `floor3_rnd.yml` → **06:50 ICT** (Mon/Wed/Sat)
+   - `morning_briefing.yml` → **07:00 ICT** (Tue–Sat)
+3. Ensure **Actions** workflow permissions allow writing back telemetry (`contents: write` or **Settings → Actions → General → Read and write permissions**).
+4. Enable **GitHub Pages** under **Settings → Pages** pointing to the `main` branch (`/docs` folder).
+5. Both workflows commit updated state automatically (`1F` commits `docs/status.json`; `3F` commits `docs/status.json`, `floor3_rnd/data/seen_items.json`, and `research-notes/<date>-<slug>/brief.md`), refreshing the 3D dashboard on every run.
 
 ---
 
@@ -235,7 +247,7 @@ python -m floor3_rnd.main
 - **Resilient Market Data Ingestion:** Unofficial endpoints like Yahoo Finance occasionally return empty or `NaN` frames for index symbols (`^GSPC`). Adding period retries, `dropna()` validation, and ETF proxy fallbacks (`SPY`, `QQQ`, `SOXX`) keeps benchmark reporting reliable without silently degrading to `N/A`.
 - **Sandboxed Execution Under `python -I`:** Python's isolated mode excludes the script directory and CWD from `sys.path`, breaking sibling imports (`import prototype`). Explicitly prepending the temp directory inside the generated runner (after AST checks) and surfacing the final traceback line made `3F` self-verification reliable and debuggable.
 - **Hardened JSON Recovery for Agent Pipelines:** Lightweight models occasionally wrap JSON in fences, comments, or trailing commas. Combining deterministic repair (`_repair_json_text`, `raw_decode`, `ast.literal_eval`) with a targeted retry loop (`_invoke_json`, `max_attempts=2`) significantly reduced brittle parsing crashes.
-- **Cron Scheduling Off Global Peaks:** GitHub Actions queues spike heavily at `00:00 UTC`. Shifting `3F` to `47 23 * * 0,2,5` (`06:47 ICT`) keeps scheduled deliveries close to 07:00 ICT instead of slipping hours behind.
+- **Deterministic Scheduling via External API Triggers:** Native GitHub Actions `schedule` triggers routinely drift or queue during global `00:00 UTC` spikes. Dispatching `workflow_dispatch` via **cron-job.org** at `06:50 ICT` (`3F`) and `07:00 ICT` (`1F`) delivers consistent sub-minute trigger accuracy while a shared concurrency group prevents `docs/status.json` race conditions.
 - **Zero-Backend Observability:** Serializing step durations, summaries, and asset references into `docs/status.json` turns GitHub Pages into a lightweight, zero-cost 3D telemetry frontend.
 - **Secret Hygiene & Pre-Release Audit:** API keys and webhook URLs are isolated via `.gitignore`, documented in `.env.example`, and injected at runtime through GitHub Actions Secrets.
 
