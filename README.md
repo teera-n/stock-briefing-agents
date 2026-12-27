@@ -111,7 +111,7 @@ flowchart LR
 ![NOWORK PARK 1F Agent Roster](assets/agent-roster.jpeg)
 
 ### `3F` — AI R&D Lab (`#3f-ai-rnd-lab`, `#3f-tech-news`, `#3f-prompts-paper`)
-![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg?v=noworkpark-v2)
+![NOWORK PARK 3F Agent Roster](assets/3f-noworkgroup.jpeg?v=noworkpark-nobadge)
 
 | Floor | Wing | Status | Agents / Scope |
 | :--- | :--- | :--- | :--- |
