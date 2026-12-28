@@ -36,16 +36,16 @@ Each workflow run serializes agent timings, summaries, and status metadata into 
 
 | Campus View (`HQ`) | Latest Run Replay (`1F — Market Briefing Wing`) |
 | :---: | :---: |
-| ![NOWORK PARK HQ](assets/dashboard-hq.png) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png?v=20261227) |
+| ![NOWORK PARK HQ](assets/dashboard-hq.png) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png?v=20261228) |
 
 #### Latest Run Replay (`3F — AI R&D Lab`)
-![NOWORK PARK 3F Replay](assets/dashboard-3f.png?v=20261227)
+![NOWORK PARK 3F Replay](assets/dashboard-3f.png?v=20261228)
 
 ### 2. Automated Discord Delivery (`#1f-stock-news`, `#3f-ai-rnd-lab`, `#3f-tech-news` & `#3f-prompts-paper`)
 
 | `1F` Morning Stock Briefing (`#1f-stock-news`) | `3F` AI R&D Lab Digest (`#3f-ai-rnd-lab`) |
 | :---: | :---: |
-| ![Morning Stock Briefing Sample](assets/briefing-sample.png?v=20261227-2) | ![Floor 3 AI R&D Lab Sample](assets/briefing-3f-sample.png?v=20261227) |
+| ![Morning Stock Briefing Sample](assets/briefing-sample.png?v=20261228) | ![Floor 3 AI R&D Lab Sample](assets/briefing-3f-sample.png?v=20261227) |
 
 | `3F` Tech & Systems Briefing (`#3f-tech-news`) | `3F` Prompts & Papers Briefing (`#3f-prompts-paper`) |
 | :---: | :---: |
