@@ -27,8 +27,8 @@ class ParsedTransaction(BaseModel):
     )
     ticker: str = Field(..., description="สัญลักษณ์หุ้นตามที่ปรากฏบนหน้าจอ เช่น NVDA, GOOGL, AMZN, META, TSM")
     action: Literal["BUY", "SELL"]
-    shares: float = Field(..., gt=0)
-    price: float = Field(..., gt=0, description="Executed Price ในสกุล USD")
+    shares: float = Field(..., description="จำนวนหุ้น (ต้องมากกว่า 0)")
+    price: float = Field(..., description="Executed Price ในสกุล USD (ต้องมากกว่า 0)")
     currency: str = Field(default="USD")
     total_amount_usd: Optional[float] = Field(
         default=None,
