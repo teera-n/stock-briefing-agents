@@ -32,7 +32,7 @@ def extract_text(content) -> str:
 
 
 def invoke_with_retry(chain, payload: dict, node_name: str, max_attempts: int = 5):
-    """รัน LLM พร้อม exponential backoff กัน 503 UNAVAILABLE / 429 rate limit"""
+    """Run LLM call with exponential backoff to handle 503 UNAVAILABLE / 429 rate limits."""
     for attempt in range(1, max_attempts + 1):
         try:
             return chain.invoke(payload)
@@ -68,7 +68,7 @@ BENCHMARK_PROXIES = {
 
 
 def fetch_benchmark_data(symbol: str, label: str) -> str:
-    """ดึงราคาปิดและ % Change ของดัชนีอ้างอิง พร้อมแยก try/except, retry, fast_info และ fallback proxy"""
+    """Fetch benchmark close prices and % change with isolated try/except, retries, fast_info, and proxy fallback."""
     def _read_close_pair(sym: str):
         for attempt in range(2):
             try:
@@ -118,7 +118,7 @@ def fetch_benchmark_data(symbol: str, label: str) -> str:
 
 
 def fetch_stock_data(ticker: str) -> str:
-    """ดึงราคาปิดจริง, 1D%, 5D%, Relative Volume และเทียบ Watchlist Targets"""
+    """Fetch close price, 1D%, 5D%, relative volume, and compare against watchlist targets."""
     last_err = None
     for attempt in range(2):
         try:
@@ -178,7 +178,7 @@ def fetch_stock_data(ticker: str) -> str:
 
 
 def fetch_ticker_news(ticker: str) -> str:
-    """ดึงข่าวล่าสุด 24 ชม. ของหุ้นรายตัว"""
+    """Fetch latest 24-hour news for individual tickers."""
     search_name = TICKER_NAMES.get(ticker, ticker)
     try:
         response = tavily.search(
@@ -206,7 +206,7 @@ def fetch_ticker_news(ticker: str) -> str:
 
 
 def fetch_macro_news() -> str:
-    """ดึงข่าวภาพรวมตลาดสหรัฐฯ / AI / Semiconductor"""
+    """Fetch U.S. market, AI, and semiconductor macro news."""
     try:
         response = tavily.search(
             query="US stock market S&P 500 Nasdaq AI semiconductor macro Fed news",

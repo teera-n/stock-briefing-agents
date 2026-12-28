@@ -143,7 +143,7 @@ class TestPortfolioEngine(unittest.TestCase):
             self.assertEqual(m["twr_pct"], all_m["twr_pct"])
             self.assertEqual(m["sp500_pct"], all_m["sp500_pct"])
             self.assertEqual(m["excess_return_sp500_pct"], all_m["excess_return_sp500_pct"])
-            self.assertIn("ตั้งแต่เริ่มลงทุน", m["period_note"])
+            self.assertIn("Since inception", m["period_note"])
 
     def test_1d_unavailable_raises_instead_of_faking_all(self):
         closes = _make_closes({"2026-06-15": {"AAA": 100.0, "^GSPC": 5000.0, "^NDX": 18000.0}})
@@ -151,6 +151,23 @@ class TestPortfolioEngine(unittest.TestCase):
         p = compute_portfolio_from_data(txs, closes, intraday_data={"available": False, "error": "no data"}, as_of_date="2026-06-15")
         with self.assertRaises(ValueError):
             slice_timeframe_metrics(p, "1D")
+
+    def test_xirr_annualized_and_same_day_none(self):
+        closes_1y = _make_closes(
+            {
+                "2025-01-01": {"AAA": 100.0, "^GSPC": 5000.0, "^NDX": 18000.0},
+                "2026-01-01": {"AAA": 110.0, "^GSPC": 5250.0, "^NDX": 19000.0},
+            }
+        )
+        txs_1y = [{"id": "1", "date": "2025-01-01", "ticker": "AAA", "action": "BUY", "shares": 1.0, "price": 100.0}]
+        p1 = compute_portfolio_from_data(txs_1y, closes_1y, as_of_date="2026-01-01")
+        self.assertIsNotNone(p1["summary"]["xirr_all_pct"])
+        self.assertAlmostEqual(p1["summary"]["xirr_all_pct"], 10.0, places=1)
+
+        closes_0d = _make_closes({"2026-06-15": {"AAA": 100.0, "^GSPC": 5000.0, "^NDX": 18000.0}})
+        txs_0d = [{"id": "1", "date": "2026-06-15", "ticker": "AAA", "action": "BUY", "shares": 1.0, "price": 100.0}]
+        p0 = compute_portfolio_from_data(txs_0d, closes_0d, as_of_date="2026-06-15")
+        self.assertIsNone(p0["summary"]["xirr_all_pct"])
 
     def test_ict_to_ny_trading_date(self):
         # 16 Jun 2026 00:14:27 ICT (EDT is UTC-4, ICT is UTC+7 => -11 hrs => 15 Jun 13:14:27)

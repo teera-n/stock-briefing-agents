@@ -39,16 +39,15 @@ def _candidate_models() -> List[str]:
     return seen
 
 
-def _generate_with_retry(client, contents, config, retries_per_model: int = 2):
+def _generate_with_retry(client, contents, config=None, retries_per_model: int = 2):
     last_err: Optional[Exception] = None
     for model_name in _candidate_models():
         for attempt in range(retries_per_model):
             try:
-                return client.models.generate_content(
-                    model=model_name,
-                    contents=contents,
-                    config=config,
-                )
+                kwargs = {"model": model_name, "contents": contents}
+                if config is not None:
+                    kwargs["config"] = config
+                return client.models.generate_content(**kwargs)
             except Exception as e:
                 last_err = e
                 msg = str(e).upper()

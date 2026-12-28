@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import List
@@ -24,7 +25,11 @@ from floor1_portfolio.portfolio_engine import (
     slice_timeframe_metrics,
     undo_last_transactions,
 )
-from floor1_portfolio.vision_parser import parse_transactions_from_image, parse_transactions_from_text
+from floor1_portfolio.vision_parser import (
+    _generate_with_retry,
+    parse_transactions_from_image,
+    parse_transactions_from_text,
+)
 
 load_dotenv()
 
@@ -35,7 +40,7 @@ DASHBOARD_PATH = ROOT / "docs/portfolio_dashboard.html"
 
 intents = discord.Intents.default()
 intents.message_content = True
-bot = commands.Bot(command_prefix="!", intents=intents)
+bot = commands.Bot(command_prefix="!", intents=intents, help_command=None)
 
 
 @bot.check
@@ -158,16 +163,21 @@ def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
     embed.add_field(
         name="2) Performance & Risk",
         value=(
-            f"• Portfolio TWR ({sl['tf']}): **{sl['twr_pct']:+.2f}%**\n"
-            f"• S&P 500 ({sl['tf']}): **{sl['sp500_pct']:+.2f}%**\n"
-            f"• Excess Return vs S&P 500: **{sl['excess_return_sp500_pct']:+.2f}%**\n"
-            f"• Max Drawdown ({sl['tf']}): **{sl['max_drawdown_pct']:.2f}%** (Current `{sl['current_drawdown_pct']:.2f}%`)"
+            f"• Portfolio TWR ({sl['tf']}): **{sl['twr_pct']:+.2f}%**"
+            + (
+                f" | XIRR (ALL): **{s['xirr_all_pct']:+.2f}%**\n"
+                if s.get("xirr_all_pct") is not None
+                else "\n"
+            )
+            + f"• S&P 500 ({sl['tf']}): **{sl['sp500_pct']:+.2f}%**\n"
+            + f"• Excess Return vs S&P 500: **{sl['excess_return_sp500_pct']:+.2f}%**\n"
+            + f"• Max Drawdown ({sl['tf']}): **{sl['max_drawdown_pct']:.2f}%** (Current `{sl['current_drawdown_pct']:.2f}%`)"
         ),
         inline=False,
     )
 
     pos_lines = [
-        f"`{p['ticker']:<5}` ${p['market_value']:,.2f} ({p['weight_pct']:.1f}%) · {p['pnl_pct']:+.2f}%"
+        f"`{p['ticker']:<5}` ${p['market_value']:,.2f} ({p['weight_pct']:.1f}%) · {p['pnl_pct']:+.2f}% · Avg `${p['avg_cost']:,.2f}` → `${p['price']:,.2f}`"
         for p in s["positions"]
     ]
     embed.add_field(name="3) Holdings Allocation", value="\n".join(pos_lines) or "-", inline=False)
@@ -217,8 +227,10 @@ def _format_verified_fact_header(s: dict) -> str:
         f"• Value: **${s['current_value']:,.2f}** (Cost Basis `${s['active_cost_basis']:,.2f}`)\n"
         f"• Unrealized P/L: **${s['unrealized_pnl']:+,.2f} ({s['unrealized_pnl_pct']:+.2f}%)** | "
         f"Realized P/L: **${s['realized_pnl']:+,.2f}** | Total P/L: **${s['total_pnl']:+,.2f}**\n"
-        f"• TWR (ALL): **{s['twr_all_pct']:+.2f}%** vs S&P 500 **{s['sp500_all_pct']:+.2f}%** "
-        f"(Excess **{s['excess_return_sp500_all_pct']:+.2f}%**) | Max DD **{s['max_drawdown_all_pct']:.2f}%**\n"
+        f"• TWR (ALL): **{s['twr_all_pct']:+.2f}%**"
+        + (f" | XIRR: **{s['xirr_all_pct']:+.2f}%**" if s.get("xirr_all_pct") is not None else "")
+        + f" vs S&P 500 **{s['sp500_all_pct']:+.2f}%** "
+        + f"(Excess **{s['excess_return_sp500_all_pct']:+.2f}%**) | Max DD **{s['max_drawdown_all_pct']:.2f}%**\n"
         f"• Allocation: {pos_str}\n"
         f"────────────────────────"
     )
@@ -229,6 +241,34 @@ async def on_ready():
     print(f"[BOT] Logged in as {bot.user} (ID: {bot.user.id})")
     if OWNER_ID == 0:
         print("[WARN] OWNER_ID is 0 — set OWNER_ID in .env to enable bot commands")
+
+
+@bot.command(name="help")
+async def cmd_help(ctx: commands.Context):
+    embed = discord.Embed(
+        title="📘 NOWORK 1F Portfolio Commands",
+        color=0x38BDF8,
+    )
+    embed.add_field(
+        name="Portfolio & Analytics",
+        value=(
+            "• `!port [1D|7D|YTD|1Y|5Y|ALL]` — Portfolio summary, XIRR, avg cost & chart (alias: `!chart`)\n"
+            "• `!html` — Export interactive HTML dashboard\n"
+            "• `!ai <question>` — AI analysis grounded in live portfolio + 1F/3F context (auto-mirrors EN/TH)"
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="DCA & Trade Ledger",
+        value=(
+            "• `!import [hint]` — Parse attached Dime! Activity screenshot(s) into ledger\n"
+            "• `!add <text>` — Add trade(s) from text (e.g. `!add Buy NVDA $500 at $145`)\n"
+            "• `!tx [count]` — Show latest ledger entries (default 10, max 25)\n"
+            "• `!undo [count]` — Revert the latest saved trade(s)"
+        ),
+        inline=False,
+    )
+    await ctx.send(embed=embed)
 
 
 @bot.command(name="port")
@@ -374,10 +414,20 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
 
     msg = await ctx.send("🧠 Loading portfolio snapshot, 1F market context, and 3F research...")
     try:
-        if DEFAULT_SUMMARY_PATH.exists():
-            summary = json.loads(DEFAULT_SUMMARY_PATH.read_text(encoding="utf-8"))
+        is_stale = (
+            not DEFAULT_SUMMARY_PATH.exists()
+            or (time.time() - DEFAULT_SUMMARY_PATH.stat().st_mtime) > 6 * 3600
+        )
+        if is_stale:
+            try:
+                summary = (await asyncio.to_thread(build_portfolio_data))["summary"]
+            except Exception:
+                if DEFAULT_SUMMARY_PATH.exists():
+                    summary = json.loads(DEFAULT_SUMMARY_PATH.read_text(encoding="utf-8"))
+                else:
+                    raise
         else:
-            summary = (await asyncio.to_thread(build_portfolio_data))["summary"]
+            summary = json.loads(DEFAULT_SUMMARY_PATH.read_text(encoding="utf-8"))
     except Exception as e:
         await msg.edit(content=f"⚠️ Failed to load portfolio data: `{str(e)[:500]}`")
         return
@@ -396,11 +446,12 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
     prompt = (
         "You are the NOWORK 1F portfolio and market analyst inside Discord.\n"
         f"REQUIRED OUTPUT LANGUAGE: {reply_lang}.\n"
+        "Portfolio Strategy Context: This is a long-term monthly DCA (dollar-cost averaging) U.S. tech/AI equity portfolio with a buy-and-hold mindset. Frame insights around position sizing, cost-basis averaging, drawdown resilience, and fundamental/macro catalysts from 1F & 3F — avoid short-term swing-trading advice.\n"
         "Rules:\n"
-        "- Answer first, no repetition: The verified portfolio snapshot block is ALREADY displayed above your reply. Do NOT re-summarize Valuation, P/L, TWR, Drawdown, or Allocation unless the user explicitly asks for them.\n"
+        "- Answer first, no repetition: The verified portfolio snapshot block is ALREADY displayed above your reply. Do NOT re-summarize Valuation, P/L, TWR, XIRR, Drawdown, or Allocation unless the user explicitly asks for them.\n"
         "- Keep it tight for mobile: 1-4 crisp bullets (or 1-2 short lines for simple yes/no questions). No filler intro/outro.\n"
         "- Separate timestamps clearly: Do not confuse the portfolio snapshot's updated_at_ict with the latest 1F briefing market-close date.\n"
-        "- Strict grounding: Never recalculate totals or mix Unrealized P/L with Total P/L. Note briefly if data is stale or missing.\n\n"
+        "- Strict grounding: Never recalculate totals or mix Unrealized P/L with Total P/L, or TWR with XIRR. Note briefly if data is stale or missing.\n\n"
         f"=== VERIFIED PORTFOLIO DATA (JSON) ===\n{json.dumps(summary, ensure_ascii=False)}\n\n"
         f"=== LATEST 1F MARKET CONTEXT ===\n{ctx_1f}\n\n"
         f"=== LATEST 3F AI R&D CONTEXT ===\n{ctx_3f}\n\n"
@@ -409,12 +460,11 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
     )
 
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     client = genai.Client(api_key=api_key)
 
     try:
         resp = await asyncio.to_thread(
-            lambda: client.models.generate_content(model=model, contents=prompt)
+            lambda: _generate_with_retry(client, contents=prompt)
         )
         analysis = (resp.text or "No response returned from the model.").strip()
     except Exception as e:

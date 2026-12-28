@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -536,6 +537,74 @@ def _fetch_intraday_1d(
     }
 
 
+def _compute_xirr(cashflows: List[Tuple[datetime, float]]) -> Optional[float]:
+    """Compute annualized XIRR (%) from (date, cashflow) pairs (investor perspective)."""
+    grouped: Dict[datetime, float] = defaultdict(float)
+    for dt, cf in cashflows:
+        if abs(cf) > 1e-9:
+            grouped[dt] += float(cf)
+    if len(grouped) < 2:
+        return None
+    items = sorted(grouped.items(), key=lambda x: x[0])
+    d0 = items[0][0]
+    span_days = (items[-1][0] - d0).days
+    if span_days < 1:
+        return None
+    vals = [cf for _, cf in items]
+    if not (any(v < 0 for v in vals) and any(v > 0 for v in vals)):
+        return None
+
+    times = [(dt - d0).days / 365.0 for dt, _ in items]
+
+    def npv(rate: float) -> float:
+        base = 1.0 + rate
+        if base <= 0.0:
+            return float("nan")
+        return sum(cf / (base ** t) for cf, t in zip(vals, times))
+
+    def d_npv(rate: float) -> float:
+        base = 1.0 + rate
+        if base <= 0.0:
+            return float("nan")
+        return sum(-t * cf / (base ** (t + 1.0)) for cf, t in zip(vals, times))
+
+    for guess in (0.1, 0.0, -0.2, 0.5):
+        r = guess
+        for _ in range(60):
+            f_val = npv(r)
+            df_val = d_npv(r)
+            if not (math.isfinite(f_val) and math.isfinite(df_val)) or abs(df_val) < 1e-12:
+                break
+            nxt = r - f_val / df_val
+            if not math.isfinite(nxt) or nxt <= -0.999999 or nxt > 100.0:
+                break
+            if abs(nxt - r) < 1e-7 and abs(npv(nxt)) < 1e-5:
+                return round(nxt * 100.0, 2)
+            r = nxt
+
+    grid = [-0.999, -0.95, -0.8, -0.5, -0.2, 0.0, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0]
+    for a, b in zip(grid, grid[1:]):
+        fa, fb = npv(a), npv(b)
+        if not (math.isfinite(fa) and math.isfinite(fb)):
+            continue
+        if abs(fa) < 1e-6:
+            return round(a * 100.0, 2)
+        if fa * fb <= 0:
+            lo, hi, flo = a, b, fa
+            for _ in range(100):
+                mid = (lo + hi) / 2.0
+                fmid = npv(mid)
+                if not math.isfinite(fmid):
+                    break
+                if abs(fmid) < 1e-6 or (hi - lo) < 1e-7:
+                    return round(mid * 100.0, 2)
+                if flo * fmid <= 0:
+                    hi = mid
+                else:
+                    lo, flo = mid, fmid
+    return None
+
+
 def compute_portfolio_from_data(
     txs_raw: List[Dict[str, Any]],
     daily_closes: pd.DataFrame,
@@ -792,6 +861,15 @@ def compute_portfolio_from_data(
     max_dd_all = min((r["drawdown_pct"] for r in daily_records), default=0.0)
     cur_dd = last_rec["drawdown_pct"]
 
+    xirr_cfs: List[Tuple[datetime, float]] = []
+    for r in daily_records:
+        inv_cf = float(r["sells"]) - float(r["buys"])
+        if abs(inv_cf) > 1e-9:
+            xirr_cfs.append((datetime.strptime(r["date"], "%Y-%m-%d"), inv_cf))
+    if sum_val > ZERO_EPS:
+        xirr_cfs.append((datetime.strptime(as_of_date, "%Y-%m-%d"), float(sum_val)))
+    xirr_all_pct = _compute_xirr(xirr_cfs)
+
     summary = {
         "updated_at_ict": updated_at_ict or datetime.now(ICT).strftime("%Y-%m-%d %H:%M ICT"),
         "inception_date": inception_date,
@@ -807,6 +885,7 @@ def compute_portfolio_from_data(
         "realized_pnl": float(realized_q2),
         "total_pnl": float(total_pnl_q2),
         "twr_all_pct": round(float(twr_all_pct), 2),
+        "xirr_all_pct": xirr_all_pct,
         "sp500_all_pct": round(sp500_all_pct, 2),
         "excess_return_sp500_all_pct": round(excess_sp500, 2),
         "max_drawdown_all_pct": round(max_dd_all, 2),

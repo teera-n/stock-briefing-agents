@@ -8,7 +8,7 @@ load_dotenv()
 
 
 def split_markdown_smart(text: str, limit: int = 1900) -> list[str]:
-    """แบ่งข้อความตามย่อหน้าและบรรทัด ไม่ให้ขาดกลางประโยคหรือพัง Markdown"""
+    """Split long messages along paragraphs and lines without breaking sentences or Markdown."""
     paragraphs = text.split("\n\n")
     chunks = []
     current = ""

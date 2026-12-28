@@ -373,7 +373,7 @@ function renderCharts() {
     <div class="card"><div class="k">Portfolio Value</div><div class="v">${fmtUsd(s.current_value)}</div><div class="s">Active Cost Basis: ${fmtUsd(s.active_cost_basis)}</div></div>
     <div class="card"><div class="k">Unrealized P/L</div><div class="v ${cls(s.unrealized_pnl)}">${fmtUsd(s.unrealized_pnl)}</div><div class="s ${cls(s.unrealized_pnl_pct)}">${fmtPct(s.unrealized_pnl_pct)} (open positions)</div></div>
     <div class="card"><div class="k">Realized / Total P/L</div><div class="v ${cls(s.total_pnl)}">${fmtUsd(s.total_pnl)}</div><div class="s">Closed Realized: ${fmtUsd(s.realized_pnl)}</div></div>
-    <div class="card"><div class="k">Portfolio TWR (${currentTF})</div><div class="v ${cls(sl.twrEnd)}">${fmtPct(sl.twrEnd)}</div><div class="s">S&P 500: ${fmtPct(sl.spEnd)}</div></div>
+    <div class="card"><div class="k">Portfolio TWR (${currentTF})</div><div class="v ${cls(sl.twrEnd)}">${fmtPct(sl.twrEnd)}</div><div class="s">S&P 500: ${fmtPct(sl.spEnd)} · XIRR: ${s.xirr_all_pct != null ? fmtPct(s.xirr_all_pct) : "N/A"}</div></div>
     <div class="card"><div class="k">Excess Return vs S&P 500</div><div class="v ${cls(excess)}">${fmtPct(excess)}</div><div class="s">Period Net Cash Flow: ${fmtUsd(sl.netCF)}</div></div>
     <div class="card"><div class="k">Max Drawdown (${currentTF})</div><div class="v neg">${sl.maxDD.toFixed(2)}%</div><div class="s">Current: ${sl.curDD.toFixed(2)}%</div></div>
   `;
