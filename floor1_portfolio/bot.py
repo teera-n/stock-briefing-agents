@@ -386,17 +386,26 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
     ctx_1f = await _fetch_channel_context(CHANNEL_1F_ID, limit=6)
     ctx_3f = await _fetch_channel_context(CHANNEL_3F_ID, limit=5)
 
+    has_thai = any("\u0e00" <= ch <= "\u0e7f" for ch in question)
+    reply_lang = (
+        "Thai (keep tickers and financial/technical terms in English)"
+        if has_thai
+        else "US English ONLY — do NOT output any Thai words even if older context below contains Thai"
+    )
+
     prompt = (
         "You are the NOWORK 1F portfolio and market analyst inside Discord.\n"
-        "Important: The verified portfolio summary block is already rendered above your reply.\n"
+        f"REQUIRED OUTPUT LANGUAGE: {reply_lang}.\n"
         "Rules:\n"
-        "- Language: Mirror the user's language (Thai -> Thai, English -> US English). Keep tickers and financial/technical terms (e.g., TWR, drawdown, bps, RVol) in English.\n"
-        "- Mobile formatting: Lead directly with the answer in 3-5 crisp, scannable bullets (no filler intro/outro; target under ~1,200 characters unless asked for a deep dive).\n"
-        "- Strict grounding: Never recalculate portfolio totals or mix Unrealized P/L with Total P/L. Use only the verified portfolio JSON and the 1F/3F context below; briefly note if relevant data is missing or stale.\n\n"
+        "- Answer first, no repetition: The verified portfolio snapshot block is ALREADY displayed above your reply. Do NOT re-summarize Valuation, P/L, TWR, Drawdown, or Allocation unless the user explicitly asks for them.\n"
+        "- Keep it tight for mobile: 1-4 crisp bullets (or 1-2 short lines for simple yes/no questions). No filler intro/outro.\n"
+        "- Separate timestamps clearly: Do not confuse the portfolio snapshot's updated_at_ict with the latest 1F briefing market-close date.\n"
+        "- Strict grounding: Never recalculate totals or mix Unrealized P/L with Total P/L. Note briefly if data is stale or missing.\n\n"
         f"=== VERIFIED PORTFOLIO DATA (JSON) ===\n{json.dumps(summary, ensure_ascii=False)}\n\n"
         f"=== LATEST 1F MARKET CONTEXT ===\n{ctx_1f}\n\n"
         f"=== LATEST 3F AI R&D CONTEXT ===\n{ctx_3f}\n\n"
-        f"=== USER QUESTION ===\n{question}"
+        f"=== USER QUESTION ===\n{question}\n\n"
+        f"FINAL REMINDER — Respond strictly in: {reply_lang}."
     )
 
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
