@@ -61,30 +61,30 @@ def validate_transaction(tx: Dict[str, Any]) -> Dict[str, Any]:
         parsed = datetime.strptime(date_str, "%Y-%m-%d")
         date_str = parsed.strftime("%Y-%m-%d")  # 2026-6-2 -> 2026-06-02
     except ValueError as exc:
-        raise ValueError(f"รูปแบบวันที่ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD): {date_str!r}") from exc
+        raise ValueError(f"Invalid date format (expected YYYY-MM-DD): {date_str!r}") from exc
 
     if parsed.date() > (datetime.now(ICT) + timedelta(days=1)).date():
-        raise ValueError(f"วันที่อยู่ในอนาคต: {date_str}")
+        raise ValueError(f"Date cannot be in the future: {date_str}")
 
     time_str = str(tx.get("time", "") or "").strip()
     if time_str:
         try:
             time_str = datetime.strptime(time_str, "%H:%M:%S").strftime("%H:%M:%S")
         except ValueError as exc:
-            raise ValueError(f"รูปแบบเวลาไม่ถูกต้อง (ต้องเป็น HH:MM:SS): {time_str!r}") from exc
+            raise ValueError(f"Invalid time format (expected HH:MM:SS): {time_str!r}") from exc
 
     ticker = str(tx.get("ticker", "")).strip().upper()
     if not ticker:
-        raise ValueError("ไม่พบชื่อหุ้น (ticker)")
+        raise ValueError("Missing ticker symbol")
 
     action = str(tx.get("action", "")).strip().upper()
     if action not in ("BUY", "SELL"):
-        raise ValueError(f"action ต้องเป็น BUY หรือ SELL เท่านั้น: {action!r}")
+        raise ValueError(f"Action must be BUY or SELL: {action!r}")
 
     shares = _d(tx.get("shares", 0))
     price = _d(tx.get("price", 0))
     if not (shares.is_finite() and price.is_finite()) or shares <= 0 or price <= 0:
-        raise ValueError(f"จำนวนหุ้นและราคาต้องมากกว่า 0: {ticker} shares={shares} price={price}")
+        raise ValueError(f"Shares and price must be greater than 0: {ticker} shares={shares} price={price}")
 
     out = dict(tx)
     out["date"] = date_str
@@ -113,8 +113,8 @@ def validate_ledger_integrity(txs: List[Dict[str, Any]]) -> None:
             held = holdings[ticker]
             if qty > held + OVERSELL_TOLERANCE:
                 raise ValueError(
-                    f"ขายเกินจำนวนที่ถือ: {tx['date']} {ticker} "
-                    f"(ขาย {qty:.7f} แต่มีอยู่ {held:.7f})"
+                    f"Oversold position: {tx['date']} {ticker} "
+                    f"(sold {qty:.7f} but only held {held:.7f})"
                 )
             left = held - qty
             holdings[ticker] = left if left > OVERSELL_TOLERANCE else Decimal("0")
@@ -126,7 +126,7 @@ def load_transactions(tx_path: Path | str = DEFAULT_TX_PATH) -> List[Dict[str, A
         return []
     raw = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
-        raise ValueError(f"{p} ต้องเป็น JSON list")
+        raise ValueError(f"{p} must contain a JSON list")
     cleaned = [validate_transaction(t) for t in raw]
     cleaned.sort(key=_sort_key)
     return cleaned
@@ -231,14 +231,14 @@ def undo_last_transactions(
 ) -> List[Dict[str, Any]]:
     """ลบตามลำดับที่ 'เพิ่มเข้ามา' ไม่ใช่วันที่เทรด"""
     if count is not None and count <= 0:
-        raise ValueError("จำนวนที่ต้องการลบต้องมากกว่า 0")
+        raise ValueError("Undo count must be greater than 0")
     with _LEDGER_LOCK:
         existing = load_transactions(tx_path)
         if not existing:
             return []
         recorded = sorted((t for t in existing if t.get("added_at")), key=lambda t: t["added_at"])
         if not recorded:
-            raise ValueError("รายการเหล่านี้ไม่มีประวัติลำดับการเพิ่ม กรุณากู้จาก backups/")
+            raise ValueError("These entries have no import sequence history; restore from backups/")
         if count is not None:
             removed = recorded[-count:]
         else:
@@ -321,7 +321,7 @@ def _fetch_splits_map(tickers: List[str], strict: bool = False) -> Dict[str, Lis
                     splits_map[t] = entries
         except Exception as exc:
             if strict:
-                raise RuntimeError(f"ดึงข้อมูล split ของ {t} ไม่สำเร็จ: {exc}") from exc
+                raise RuntimeError(f"Failed to fetch stock split data for {t}: {exc}") from exc
     return splits_map
 
 
@@ -356,7 +356,7 @@ def _fetch_intraday_1d(
 ) -> Dict[str, Any]:
     """สร้างเส้น Intraday 1D โดยอิงราคาปิดวันก่อนหน้า (รวม overnight gap) + ออเดอร์ในวันนั้น"""
     if not held_tickers:
-        return {"available": False, "error": "ไม่มีหุ้นคงเหลือในพอร์ต"}
+        return {"available": False, "error": "No open holdings in portfolio"}
 
     all_symbols = sorted(set(held_tickers + benchmark_tickers))
     try:
@@ -369,10 +369,10 @@ def _fetch_intraday_1d(
             threads=True,
         )
     except Exception as exc:
-        return {"available": False, "error": f"ดึงข้อมูล Intraday 1D ไม่สำเร็จ: {exc}"}
+        return {"available": False, "error": f"Failed to fetch 1D intraday data: {exc}"}
 
     if raw is None or raw.empty:
-        return {"available": False, "error": "ไม่มีข้อมูล Intraday 1D จาก yfinance"}
+        return {"available": False, "error": "No 1D intraday data returned from yfinance"}
 
     if isinstance(raw.columns, pd.MultiIndex):
         lvl0 = raw.columns.get_level_values(0)
@@ -381,7 +381,7 @@ def _fetch_intraday_1d(
         df = pd.DataFrame({all_symbols[0]: raw["Close"]}) if "Close" in raw.columns else pd.DataFrame()
 
     if df.empty:
-        return {"available": False, "error": "ไม่มีราคาปิดระดับ 5 นาทีสำหรับ 1D"}
+        return {"available": False, "error": "No 5-minute close prices available for 1D"}
 
     idx = pd.to_datetime(df.index)
     if idx.tz is None:
@@ -393,7 +393,7 @@ def _fetch_intraday_1d(
 
     unique_dates = sorted({ts.strftime("%Y-%m-%d") for ts in df.index})
     if not unique_dates:
-        return {"available": False, "error": "ไม่พบวันซื้อขายในข้อมูล 1D"}
+        return {"available": False, "error": "No trading session found in 1D data"}
 
     intraday_date = unique_dates[-1]
     prev_dates = [d for d in unique_dates if d < intraday_date]
@@ -401,7 +401,7 @@ def _fetch_intraday_1d(
     today_slice = df[df.index.strftime("%Y-%m-%d") == intraday_date]
 
     if today_slice.empty:
-        return {"available": False, "error": f"ไม่มีแท่งราคาระหว่างวันสำหรับ {intraday_date}"}
+        return {"available": False, "error": f"No intraday bars available for {intraday_date}"}
 
     # คำนวณจำนวนหุ้น ณ สิ้นวันก่อนหน้า + ออเดอร์ในวัน intraday_date
     holdings_prev: Dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
@@ -453,13 +453,13 @@ def _fetch_intraday_1d(
     if missing_prev:
         return {
             "available": False,
-            "error": f"ไม่พบราคาปิดวันก่อนหน้าสำหรับ {', '.join(missing_prev)}",
+            "error": f"Missing previous close price for {', '.join(missing_prev)}",
         }
 
     prev_val = sum((holdings_prev[t] * _d(prev_close[t]) for t in holdings_prev if holdings_prev[t] > ZERO_EPS and t in prev_close), Decimal("0"))
     base_val = prev_val + buys_today
     if base_val <= ZERO_EPS:
-        return {"available": False, "error": "ไม่มีฐานมูลค่าพอร์ตสำหรับคำนวณ 1D"}
+        return {"available": False, "error": "Missing baseline portfolio value for 1D calculation"}
 
     points: List[Dict[str, Any]] = []
     # ใส่จุดเปิดฐาน 0% (Prior Close) เพื่อแสดง overnight gap ชัดเจน
@@ -524,7 +524,7 @@ def _fetch_intraday_1d(
         )
 
     if not points:
-        return {"available": False, "error": f"ไม่สามารถสร้างจุดกราฟ 1D สำหรับ {intraday_date} ได้"}
+        return {"available": False, "error": f"Unable to build 1D chart points for {intraday_date}"}
 
     return {
         "available": True,
@@ -546,7 +546,7 @@ def compute_portfolio_from_data(
 ) -> Dict[str, Any]:
     """Core pure calculation engine (เรียกจาก unit tests โดยไม่แตะ network ได้)"""
     if not txs_raw:
-        raise ValueError("ยังไม่มีรายการซื้อขายใน transactions.json")
+        raise ValueError("No transactions found in transactions.json")
 
     validated = [validate_transaction(t) for t in txs_raw]
     validated.sort(key=_sort_key)
@@ -644,7 +644,7 @@ def compute_portfolio_from_data(
             else:
                 held = holdings[t]
                 if qty > held + OVERSELL_TOLERANCE:
-                    raise ValueError(f"ขายเกินจำนวนที่ถือ: {d_str} {t}")
+                    raise ValueError(f"Oversold position: {d_str} {t}")
                 sell_qty = min(qty, held)
                 avg_cost = (cost_basis[t] / held) if held > ZERO_EPS else Decimal("0")
                 cost_sold = avg_cost * sell_qty
@@ -723,17 +723,17 @@ def compute_portfolio_from_data(
         prev_val = market_val
 
     for t in sorted(missing_price_tickers):
-        warnings.append(f"ไม่พบราคาตลาดจาก yfinance สำหรับ {t} ในบางวัน (ใช้ราคาซื้อขายล่าสุดแทน)")
+        warnings.append(f"Missing yfinance market price for {t} on some days (used last trade price)")
 
     for b, label in BENCHMARKS.items():
         if not pre_inception_benchmarks.get(b) or daily_records[-1]["benchmarks"].get(b) is None:
-            warnings.append(f"ไม่มีข้อมูล {label}: ตัวเลขเทียบดัชนีใช้ไม่ได้")
+            warnings.append(f"Missing {label} data: benchmark comparison unavailable")
     if daily_closes is not None and not daily_closes.empty:
         for t, q in holdings.items():
             if q > ZERO_EPS and t in daily_closes.columns:
                 seen = daily_closes[t].dropna()
                 if not seen.empty and (pd.Timestamp(as_of_date) - seen.index.max()).days > 5:
-                    warnings.append(f"ราคา {t} ค้างอยู่ที่ {seen.index.max():%Y-%m-%d}")
+                    warnings.append(f"Stale price for {t} (last updated {seen.index.max():%Y-%m-%d})")
 
     # สรุปรายตัวปัจจุบัน
     last_rec = daily_records[-1]
@@ -821,7 +821,7 @@ def compute_portfolio_from_data(
         "pre_inception_benchmarks": pre_inception_benchmarks,
         "pre_inception_tickers": pre_inception_tickers,
         "daily": daily_records,
-        "intraday": intraday_data or {"available": False, "error": "ไม่ได้ดึงข้อมูล Intraday"},
+        "intraday": intraday_data or {"available": False, "error": "Intraday data not fetched"},
         "warnings": warnings,
     }
 
@@ -830,12 +830,12 @@ def slice_timeframe_metrics(payload: Dict[str, Any], tf: str = "ALL") -> Dict[st
     """ตัดข้อมูลตาม Timeframe โดยใช้ฐาน NAV/Benchmark ของวันก่อนหน้าช่วงนั้นเสมอ"""
     tf_norm = tf.strip().upper()
     if tf_norm not in ("1D", "7D", "YTD", "1Y", "5Y", "ALL"):
-        raise ValueError(f"ไม่รองรับช่วงเวลา '{tf}' (ใช้ได้: 1D, 7D, YTD, 1Y, 5Y, ALL)")
+        raise ValueError(f"Unsupported timeframe '{tf}' (valid: 1D, 7D, YTD, 1Y, 5Y, ALL)")
 
     if tf_norm == "1D":
         intra = payload.get("intraday") or {}
         if not intra.get("available"):
-            raise ValueError(intra.get("error") or "ไม่มีข้อมูล Intraday 1D ในขณะนี้")
+            raise ValueError(intra.get("error") or "No 1D intraday data available right now")
         pts = intra["points"]
         last_pt = pts[-1]
         twr_pct = last_pt["ret_pct"]
@@ -854,7 +854,7 @@ def slice_timeframe_metrics(payload: Dict[str, Any], tf: str = "ALL") -> Dict[st
             "tf": "1D",
             "is_intraday": True,
             "since_inception": False,
-            "period_note": f"รอบซื้อขาย {intra['date']} (เทียบราคาปิดวันก่อนหน้า)",
+            "period_note": f"Session {intra['date']} (vs previous close)",
             "start_date": intra["date"],
             "end_date": intra["date"],
             "twr_pct": round(twr_pct, 2),
@@ -935,7 +935,7 @@ def slice_timeframe_metrics(payload: Dict[str, Any], tf: str = "ALL") -> Dict[st
 
     period_note = ""
     if since_inception and tf_norm in ("YTD", "1Y", "5Y"):
-        period_note = f"ตั้งแต่เริ่มลงทุน ({inception_str})"
+        period_note = f"Since inception ({inception_str})"
 
     return {
         "tf": tf_norm,
@@ -969,7 +969,7 @@ def build_portfolio_data(
 ) -> Dict[str, Any]:
     txs = load_transactions(tx_path)
     if not txs:
-        raise ValueError("ยังไม่มีรายการซื้อขายใน transactions.json")
+        raise ValueError("No transactions found in transactions.json")
 
     inception_date = txs[0]["date"]
     today_ict = datetime.now(ICT).strftime("%Y-%m-%d")

@@ -42,8 +42,8 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 async def only_owner(ctx: commands.Context) -> bool:
     if OWNER_ID == 0:
         await ctx.send(
-            f"⚠️ ยังไม่ได้ตั้งค่า `OWNER_ID` ใน `.env` เพื่อความปลอดภัย\n"
-            f"กรุณาเพิ่มบรรทัดนี้ใน `.env` แล้วรีสตาร์ทบอท:\n`OWNER_ID={ctx.author.id}`"
+            f"⚠️ `OWNER_ID` is not set in `.env` for security.\n"
+            f"Add this line to `.env` and restart the bot:\n`OWNER_ID={ctx.author.id}`"
         )
         return False
     if ctx.author.id != OWNER_ID:
@@ -64,13 +64,13 @@ def _format_tx_table(txs: List[dict]) -> str:
 
 
 def _fit(header: str, txs: List[dict], footer: str = "") -> tuple[str, list]:
-    """ถ้าเกินลิมิต Discord ให้แนบตารางเต็มเป็นไฟล์ (ห้ามซ่อนรายการก่อนยืนยัน)"""
+    """Attach full table as a file if over Discord's limit (never truncate items before confirmation)."""
     table = _format_tx_table(txs)
     full = f"{header}\n{table}\n{footer}"
     if len(full) <= 1900:
         return full, []
     data = io.BytesIO(table.strip("`\n").encode("utf-8"))
-    short = f"{header[:1600]}\n📎 ดูรายการทั้งหมดในไฟล์แนบก่อนยืนยัน\n{footer}"
+    short = f"{header[:1600]}\n📎 Review all items in the attached file before confirming\n{footer}"
     return short, [discord.File(data, filename="transactions.txt")]
 
 
@@ -83,7 +83,7 @@ class ConfirmTxView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.author_id or (OWNER_ID and interaction.user.id != OWNER_ID):
-            await interaction.response.send_message("เฉพาะเจ้าของคำสั่งเท่านั้นที่กดยืนยันได้ครับ", ephemeral=True)
+            await interaction.response.send_message("Only the command owner can confirm this action.", ephemeral=True)
             return False
         return True
 
@@ -98,7 +98,7 @@ class ConfirmTxView(discord.ui.View):
             return
         self._handled = True
         self._disable_all()
-        await interaction.response.edit_message(content="⏳ กำลังตรวจสอบ บันทึก และคำนวณพอร์ตใหม่...", view=self)
+        await interaction.response.edit_message(content="⏳ Validating, saving, and recalculating portfolio...", view=self)
 
         batch_id = f"batch_{uuid.uuid4().hex[:8]}"
         try:
@@ -106,19 +106,19 @@ class ConfirmTxView(discord.ui.View):
                 append_transactions, self.parsed_txs, DEFAULT_TX_PATH, batch_id
             )
         except Exception as e:
-            await interaction.edit_original_response(content=f"❌ บันทึกไม่สำเร็จ (ข้อมูลเดิมไม่ถูกแก้ไข): `{str(e)[:1500]}`", view=self)
+            await interaction.edit_original_response(content=f"❌ Save failed (existing data unchanged): `{str(e)[:1500]}`", view=self)
             return
         if not added:
-            await interaction.edit_original_response(content=f"ℹ️ พบรายการซ้ำทั้งหมด {len(skipped)} รายการ ไม่ได้บันทึกเพิ่ม", view=self)
+            await interaction.edit_original_response(content=f"ℹ️ All {len(skipped)} transaction(s) are duplicates; nothing added.", view=self)
             return
-        done = f"✅ บันทึกแล้ว **{len(added)} รายการ** (ข้ามซ้ำ {len(skipped)}) · ย้อนกลับด้วย `!undo`"
+        done = f"✅ Saved **{len(added)} transaction(s)** (skipped {len(skipped)} duplicate(s)) · Undo with `!undo`"
         try:
             payload = await asyncio.to_thread(build_portfolio_data)
             await asyncio.to_thread(generate_html_dashboard, payload, DASHBOARD_PATH)
             s = payload["summary"]
-            done += f"\nมูลค่า **${s['current_value']:,.2f}** | TWR (ALL) **{s['twr_all_pct']:+.2f}%**"
+            done += f"\nValue **${s['current_value']:,.2f}** | TWR (ALL) **{s['twr_all_pct']:+.2f}%**"
         except Exception as e:
-            done += f"\n⚠️ ข้อมูลถูกบันทึกแล้ว แต่คำนวณพอร์ตไม่สำเร็จ: `{str(e)[:500]}`"
+            done += f"\n⚠️ Transactions saved, but portfolio recalculation failed: `{str(e)[:500]}`"
         await interaction.edit_original_response(content=done, view=self)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.danger)
@@ -127,7 +127,7 @@ class ConfirmTxView(discord.ui.View):
             return
         self._handled = True
         self._disable_all()
-        await interaction.response.edit_message(content="❌ ยกเลิกการบันทึกแล้ว", view=self)
+        await interaction.response.edit_message(content="❌ Save cancelled.", view=self)
 
 
 def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
@@ -228,7 +228,7 @@ def _format_verified_fact_header(s: dict) -> str:
 async def on_ready():
     print(f"[BOT] Logged in as {bot.user} (ID: {bot.user.id})")
     if OWNER_ID == 0:
-        print("[WARN] OWNER_ID ยังเป็น 0 — กรุณาตั้งค่า OWNER_ID ใน .env เพื่อเปิดใช้งานคำสั่ง")
+        print("[WARN] OWNER_ID is 0 — set OWNER_ID in .env to enable bot commands")
 
 
 @bot.command(name="port")
@@ -252,24 +252,24 @@ async def cmd_chart(ctx: commands.Context, tf: str = "ALL"):
 
 @bot.command(name="html")
 async def cmd_html(ctx: commands.Context):
-    msg = await ctx.send("⏳ กำลังอัปเดต Interactive Dashboard...")
+    msg = await ctx.send("⏳ Updating Interactive Dashboard...")
     try:
         payload = await asyncio.to_thread(build_portfolio_data)
         out = await asyncio.to_thread(generate_html_dashboard, payload, DASHBOARD_PATH)
         await msg.delete()
-        await ctx.send(content="📂 ไฟล์ Interactive Dashboard ล่าสุด:", file=discord.File(out))
+        await ctx.send(content="📂 Latest Interactive Dashboard:", file=discord.File(out))
     except Exception as e:
-        await msg.edit(content=f"⚠️ สร้าง HTML ไม่สำเร็จ: `{e}`")
+        await msg.edit(content=f"⚠️ Failed to generate HTML dashboard: `{e}`")
 
 
 @bot.command(name="tx")
 async def cmd_tx(ctx: commands.Context, count: int = 10):
     txs = await asyncio.to_thread(load_transactions, DEFAULT_TX_PATH)
     if not txs:
-        await ctx.send("ยังไม่มีรายการใน transactions.json ครับ")
+        await ctx.send("No transactions found in transactions.json.")
         return
     n = max(1, min(count, 25))
-    await ctx.send(f"📜 รายการล่าสุด {n} จากทั้งหมด {len(txs)} รายการ:\n" + _format_tx_table(txs[-n:]))
+    await ctx.send(f"📜 Latest {n} of {len(txs)} transactions:\n" + _format_tx_table(txs[-n:]))
 
 
 @bot.command(name="undo")
@@ -277,18 +277,18 @@ async def cmd_undo(ctx: commands.Context, count: int | None = None):
     try:
         removed = await asyncio.to_thread(undo_last_transactions, count, DEFAULT_TX_PATH)
     except Exception as e:
-        await ctx.send(f"⚠️ ย้อนกลับไม่สำเร็จ: `{str(e)[:1500]}`")
+        await ctx.send(f"⚠️ Undo failed: `{str(e)[:1500]}`")
         return
     if not removed:
-        await ctx.send("ไม่มีรายการให้ย้อนกลับครับ")
+        await ctx.send("No transactions to undo.")
         return
-    content, files = _fit(f"↩️ ลบแล้ว **{len(removed)} รายการ**", removed)
+    content, files = _fit(f"↩️ Removed **{len(removed)} transaction(s)**", removed)
     await ctx.send(content, files=files)
     try:
         payload = await asyncio.to_thread(build_portfolio_data)
         await asyncio.to_thread(generate_html_dashboard, payload, DASHBOARD_PATH)
     except Exception as e:
-        await ctx.send(f"⚠️ ลบแล้ว แต่อัปเดต Dashboard ไม่สำเร็จ: `{str(e)[:500]}`")
+        await ctx.send(f"⚠️ Removed, but failed to update dashboard: `{str(e)[:500]}`")
 
 
 @bot.command(name="import")
@@ -299,23 +299,23 @@ async def cmd_import(ctx: commands.Context, *, hint: str = ""):
         or Path(a.filename).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
     ]
     if not atts:
-        await ctx.send("กรุณาแนบรูปหน้า Activity จากแอป Dime! (แนบได้หลายรูปพร้อมกัน) แล้วพิมพ์ `!import` ครับ")
+        await ctx.send("Attach Dime! Activity screenshot(s) (multiple images supported) with `!import`.")
         return
 
-    msg = await ctx.send(f"🔍 กำลังอ่านรายการซื้อขายจาก {len(atts)} รูป...")
+    msg = await ctx.send(f"🔍 Parsing transactions from {len(atts)} image(s)...")
     all_txs: List[dict] = []
     all_warnings: List[str] = []
-    seen: dict = {}  # จำนวนครั้งที่เก็บไว้แล้วของแต่ละรายการ
+    seen: dict = {}  # count of kept items per transaction key
 
     for idx, att in enumerate(atts, start=1):
         if len(atts) > 1:
-            await msg.edit(content=f"🔍 กำลังอ่านรูปที่ {idx}/{len(atts)} (`{att.filename}`)...")
+            await msg.edit(content=f"🔍 Parsing image {idx}/{len(atts)} (`{att.filename}`)...")
         try:
             img_bytes = await att.read()
             mime = att.content_type or "image/png"
             txs, warnings = await asyncio.to_thread(parse_transactions_from_image, img_bytes, mime, hint)
             for w in warnings:
-                all_warnings.append(f"[รูป {idx}] {w}")
+                all_warnings.append(f"[Image {idx}] {w}")
             in_image: dict = {}
             for t in txs:
                 fp = (
@@ -328,42 +328,42 @@ async def cmd_import(ctx: commands.Context, *, hint: str = ""):
                 )
                 in_image[fp] = in_image.get(fp, 0) + 1
                 if in_image[fp] <= seen.get(fp, 0):
-                    all_warnings.append(f"[รูป {idx}] ข้ามรายการซ้ำในชุด: {t['date']} {t['ticker']} {t['action']}")
+                    all_warnings.append(f"[Image {idx}] Skipped duplicate in batch: {t['date']} {t['ticker']} {t['action']}")
                     continue
                 seen[fp] = in_image[fp]
                 all_txs.append(t)
         except Exception as e:
-            all_warnings.append(f"[รูป {idx}] อ่านไม่สำเร็จ: {e}")
+            all_warnings.append(f"[Image {idx}] Parse failed: {e}")
 
     warn_text = ("\n" + "\n".join(f"⚠️ {w}" for w in all_warnings[:10])) if all_warnings else ""
     if not all_txs:
-        await msg.edit(content=f"ไม่พบรายการซื้อขายที่นำเข้าได้จาก {len(atts)} รูป{warn_text}")
+        await msg.edit(content=f"No importable transactions found across {len(atts)} image(s){warn_text}")
         return
 
     all_txs.sort(key=lambda x: (x["date"], x.get("time", ""), 0 if x["action"] == "BUY" else 1, x["id"]))
     view = ConfirmTxView(ctx.author.id, all_txs)
-    header = f"ตรวจพบ **{len(all_txs)} รายการ** จาก **{len(atts)} รูป** (แปลงเป็นวันซื้อขายตลาดสหรัฐฯ แล้ว){warn_text}"
-    content, files = _fit(header, all_txs, "กด **Confirm & Save** เพื่อบันทึก")
+    header = f"Detected **{len(all_txs)} transaction(s)** from **{len(atts)} image(s)** (converted to U.S. market dates){warn_text}"
+    content, files = _fit(header, all_txs, "Click **Confirm & Save** to record")
     await msg.edit(content=content, view=view, attachments=files)
 
 
 @bot.command(name="add")
 async def cmd_add(ctx: commands.Context, *, text: str = ""):
     if not text.strip():
-        await ctx.send("ตัวอย่าง: `!add ซื้อ NVDA 500 ดอลลาร์ ที่ราคา 145`")
+        await ctx.send("Example: `!add Buy NVDA $500 at $145`")
         return
-    msg = await ctx.send("🔍 กำลังแปลงข้อความเป็นรายการซื้อขาย...")
+    msg = await ctx.send("🔍 Parsing text into transactions...")
     try:
         txs, warnings = await asyncio.to_thread(parse_transactions_from_text, text)
         warn_text = ("\n" + "\n".join(f"⚠️ {w}" for w in warnings)) if warnings else ""
         if not txs:
-            await msg.edit(content=f"ไม่พบรายการซื้อขายจากข้อความนี้{warn_text}")
+            await msg.edit(content=f"No transactions detected from this message{warn_text}")
             return
         view = ConfirmTxView(ctx.author.id, txs)
-        content, files = _fit(f"ตรวจพบ **{len(txs)} รายการ**{warn_text}", txs, "กด **Confirm & Save** เพื่อบันทึก")
+        content, files = _fit(f"Detected **{len(txs)} transaction(s)**{warn_text}", txs, "Click **Confirm & Save** to record")
         await msg.edit(content=content, view=view, attachments=files)
     except Exception as e:
-        await msg.edit(content=f"⚠️ แปลงข้อความไม่สำเร็จ: `{e}`")
+        await msg.edit(content=f"⚠️ Failed to parse text: `{e}`")
 
 
 @bot.command(name="ai")
@@ -433,5 +433,5 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
 if __name__ == "__main__":
     token = os.getenv("DISCORD_TOKEN")
     if not token:
-        raise RuntimeError("กรุณาตั้งค่า DISCORD_TOKEN ใน .env")
+        raise RuntimeError("Please set DISCORD_TOKEN in .env")
     bot.run(token)

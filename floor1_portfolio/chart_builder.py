@@ -19,7 +19,7 @@ _PLOT_LOCK = threading.Lock()
 
 
 def render_discord_chart(payload: Dict[str, Any], tf: str = "ALL") -> io.BytesIO:
-    """เรนเดอร์กราฟ PNG 3 พาเนลแบบ Thread-safe (OO Figure + Lock)"""
+    """Render a 3-panel PNG chart in a thread-safe manner (OO Figure + Lock)."""
     sliced = slice_timeframe_metrics(payload, tf)
     is_intraday = sliced["is_intraday"]
     labels = sliced["labels"]
@@ -145,8 +145,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="sub" id="metaLine"></div>
     </div>
     <div class="btn-group" id="modeBtns">
-      <button data-mode="twr" class="active">กำไรเทียบดัชนี (TWR %)</button>
-      <button data-mode="value">ยอดเงิน (Value vs Cost)</button>
+      <button data-mode="twr" class="active">Return vs Benchmark (TWR %)</button>
+      <button data-mode="value">Valuation (Value vs Cost)</button>
     </div>
   </div>
 
@@ -172,12 +172,12 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   </div>
 
   <div class="chart-box">
-    <div class="k" style="margin-bottom:8px;">Drawdown จาก TWR NAV (%)</div>
+    <div class="k" style="margin-bottom:8px;">Drawdown from TWR NAV (%)</div>
     <canvas id="ddChart" height="55"></canvas>
   </div>
 
   <div class="chart-box">
-    <div class="k" style="margin-bottom:10px;">สัดส่วนหุ้นในพอร์ตปัจจุบัน</div>
+    <div class="k" style="margin-bottom:10px;">Current Holdings Allocation</div>
     <table>
       <thead>
         <tr><th>Ticker</th><th>Shares</th><th>Avg Cost</th><th>Price</th><th>Market Value</th><th>Cost Basis</th><th>Weight</th><th>Unrealized P/L</th></tr>
@@ -212,7 +212,7 @@ function cls(v) { return v >= 0 ? "pos" : "neg"; }
 function getSlice(tf) {
   if (tf === "1D") {
     const intra = PAYLOAD.intraday || {};
-    if (!intra.available) return { error: intra.error || "ไม่มีข้อมูล Intraday 1D" };
+    if (!intra.available) return { error: intra.error || "No 1D intraday data available" };
     const pts = intra.points;
     let peak = 1.0;
     const dd = pts.map(p => {
@@ -223,7 +223,7 @@ function getSlice(tf) {
     const last = pts[pts.length - 1];
     return {
       isIntraday: true,
-      note: "รอบซื้อขาย " + intra.date + " (เทียบราคาปิดวันก่อนหน้า)",
+      note: "Session " + intra.date + " (vs previous close)",
       labels: pts.map(p => p.timestamp),
       values: pts.map(p => p.value),
       costs: pts.map(() => PAYLOAD.summary.active_cost_basis),
@@ -286,7 +286,7 @@ function getSlice(tf) {
   const spArr = seriesRet("^GSPC");
   const spEnd = [...spArr].reverse().find(x => x !== null) ?? 0;
   const netCF = +useRows.reduce((acc, r) => acc + r.net_cash_flow, 0).toFixed(2);
-  const note = (sinceInception && ["YTD","1Y","5Y"].includes(tf)) ? ("ตั้งแต่เริ่มลงทุน (" + inc + ")") : "";
+  const note = (sinceInception && ["YTD","1Y","5Y"].includes(tf)) ? ("Since inception (" + inc + ")") : "";
 
   return {
     isIntraday: false,
@@ -308,7 +308,7 @@ function getSlice(tf) {
 function renderStatic() {
   const s = PAYLOAD.summary;
   document.getElementById("metaLine").textContent =
-    `อัปเดตล่าสุด: ${s.updated_at_ict} · ตั้งแต่วันแรก ${s.inception_date}`;
+    `Updated: ${s.updated_at_ict} · Inception ${s.inception_date}`;
 
   if (PAYLOAD.warnings && PAYLOAD.warnings.length) {
     const wb = document.getElementById("warnBox");
@@ -370,12 +370,12 @@ function renderCharts() {
 
   const excess = +(sl.twrEnd - sl.spEnd).toFixed(2);
   document.getElementById("kpiGrid").innerHTML = `
-    <div class="card"><div class="k">มูลค่าพอร์ตปัจจุบัน</div><div class="v">${fmtUsd(s.current_value)}</div><div class="s">ต้นทุนหุ้นที่ถือ: ${fmtUsd(s.active_cost_basis)}</div></div>
-    <div class="card"><div class="k">Unrealized P/L</div><div class="v ${cls(s.unrealized_pnl)}">${fmtUsd(s.unrealized_pnl)}</div><div class="s ${cls(s.unrealized_pnl_pct)}">${fmtPct(s.unrealized_pnl_pct)} (เฉพาะที่ถืออยู่)</div></div>
-    <div class="card"><div class="k">Realized / Total P/L</div><div class="v ${cls(s.total_pnl)}">${fmtUsd(s.total_pnl)}</div><div class="s">Realized ปิดจบแล้ว: ${fmtUsd(s.realized_pnl)}</div></div>
+    <div class="card"><div class="k">Portfolio Value</div><div class="v">${fmtUsd(s.current_value)}</div><div class="s">Active Cost Basis: ${fmtUsd(s.active_cost_basis)}</div></div>
+    <div class="card"><div class="k">Unrealized P/L</div><div class="v ${cls(s.unrealized_pnl)}">${fmtUsd(s.unrealized_pnl)}</div><div class="s ${cls(s.unrealized_pnl_pct)}">${fmtPct(s.unrealized_pnl_pct)} (open positions)</div></div>
+    <div class="card"><div class="k">Realized / Total P/L</div><div class="v ${cls(s.total_pnl)}">${fmtUsd(s.total_pnl)}</div><div class="s">Closed Realized: ${fmtUsd(s.realized_pnl)}</div></div>
     <div class="card"><div class="k">Portfolio TWR (${currentTF})</div><div class="v ${cls(sl.twrEnd)}">${fmtPct(sl.twrEnd)}</div><div class="s">S&P 500: ${fmtPct(sl.spEnd)}</div></div>
-    <div class="card"><div class="k">Excess Return vs S&P 500</div><div class="v ${cls(excess)}">${fmtPct(excess)}</div><div class="s">Net Cash Flow ช่วงนี้: ${fmtUsd(sl.netCF)}</div></div>
-    <div class="card"><div class="k">Max Drawdown (${currentTF})</div><div class="v neg">${sl.maxDD.toFixed(2)}%</div><div class="s">ปัจจุบัน: ${sl.curDD.toFixed(2)}%</div></div>
+    <div class="card"><div class="k">Excess Return vs S&P 500</div><div class="v ${cls(excess)}">${fmtPct(excess)}</div><div class="s">Period Net Cash Flow: ${fmtUsd(sl.netCF)}</div></div>
+    <div class="card"><div class="k">Max Drawdown (${currentTF})</div><div class="v neg">${sl.maxDD.toFixed(2)}%</div><div class="s">Current: ${sl.curDD.toFixed(2)}%</div></div>
   `;
 
   document.getElementById("chipsBar").style.display = currentMode === "twr" ? "flex" : "none";

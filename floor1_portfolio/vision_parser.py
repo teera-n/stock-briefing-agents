@@ -68,20 +68,20 @@ def _generate_with_retry(client, contents, config, retries_per_model: int = 2):
 
 
 class ParsedTransaction(BaseModel):
-    date: str = Field(..., description="วันที่ซื้อขายรูปแบบ YYYY-MM-DD (ค.ศ.)")
-    time: str = Field(default="", description="เวลาซื้อขายรูปแบบ HH:MM:SS (ถ้ามี)")
+    date: str = Field(..., description="Trade date in YYYY-MM-DD (CE)")
+    time: str = Field(default="", description="Trade time in HH:MM:SS (if available)")
     ict_datetime: str = Field(
         default="",
-        description="วันเวลาตามที่ปรากฏในแอป Dime! (เวลาไทย ICT) รูปแบบ YYYY-MM-DD HH:MM:SS ถ้ามี",
+        description="Timestamp shown in Dime! app (Thailand ICT) in YYYY-MM-DD HH:MM:SS if available",
     )
-    ticker: str = Field(..., description="สัญลักษณ์หุ้นตามที่ปรากฏบนหน้าจอ เช่น NVDA, GOOGL, AMZN, META, TSM")
+    ticker: str = Field(..., description="Exact stock ticker shown on screen, e.g., NVDA, GOOGL, AMZN, META, TSM")
     action: Literal["BUY", "SELL"]
-    shares: float = Field(..., description="จำนวนหุ้น (ต้องมากกว่า 0)")
-    price: float = Field(..., description="Executed Price ในสกุล USD (ต้องมากกว่า 0)")
+    shares: float = Field(..., description="Number of shares (must be > 0)")
+    price: float = Field(..., description="Executed Price in USD (must be > 0)")
     currency: str = Field(default="USD")
     total_amount_usd: Optional[float] = Field(
         default=None,
-        description="ยอดเงินรวม USD ถ้าระบุบนหน้าจอ (ถ้าเป็น THB ให้เว้น null)",
+        description="Total amount in USD if shown on screen (leave null if shown in THB)",
     )
     note: str = Field(default="")
 
@@ -106,14 +106,14 @@ class ParsedTransaction(BaseModel):
     def _validate_ticker(cls, v: str) -> str:
         s = v.strip().upper()
         if not re.match(r"^[A-Z0-9.\-]{1,12}$", s):
-            raise ValueError(f"รูปแบบ Ticker ไม่ถูกต้อง: {v!r}")
+            raise ValueError(f"Invalid ticker format: {v!r}")
         return s
 
 
 class TransactionBatch(BaseModel):
     is_portfolio_summary_screen: bool = Field(
         default=False,
-        description="True ถ้าภาพนี้คือหน้าสรุปพอร์ต (My Ports / Assets / Avg Cost) ไม่ใช่หน้าประวัติซื้อขาย (Activity)",
+        description="True if this screenshot is a portfolio summary screen (My Ports / Assets / Avg Cost) rather than Activity/Order History",
     )
     transactions: List[ParsedTransaction] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
@@ -129,7 +129,7 @@ def convert_ict_to_us_trading_date(ict_datetime_str: str) -> tuple[str, str]:
 def _get_client() -> genai.Client:
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not api_key:
-        raise RuntimeError("ไม่พบ GEMINI_API_KEY ใน .env")
+        raise RuntimeError("GEMINI_API_KEY not found in .env")
     return genai.Client(api_key=api_key)
 
 
@@ -142,8 +142,8 @@ def _postprocess_batch(batch: TransactionBatch) -> tuple[List[dict], List[str]]:
 
     if batch.is_portfolio_summary_screen:
         warnings.append(
-            "ภาพนี้เป็นหน้าสรุปพอร์ต (My Ports / Avg Cost) ไม่ใช่หน้า Activity/ประวัติซื้อขาย "
-            "ระบบข้ามรายการเพื่อป้องกันการนับหุ้นซ้ำ กรุณาแคปจากหน้า Activity -> US Stock"
+            "This screenshot is a portfolio summary screen (My Ports / Avg Cost), not Activity/Order History. "
+            "Skipped to prevent duplicate holdings — please capture from Activity -> US Stock."
         )
         return [], warnings
 
@@ -154,12 +154,12 @@ def _postprocess_batch(batch: TransactionBatch) -> tuple[List[dict], List[str]]:
 
         # ถ้าแอปแสดงเวลาไทย (ICT) ให้แปลงเป็นวันซื้อขายตลาดสหรัฐฯ (America/New_York)
         if not tx.ict_datetime:
-            warnings.append(f"{tx.ticker} ({trade_date}): ไม่มีเวลาไทยในรูป ยังไม่ได้แปลงเป็นวันสหรัฐฯ กรุณาตรวจวันที่")
+            warnings.append(f"{tx.ticker} ({trade_date}): No ICT timestamp in screenshot; date not converted to U.S. market date — please verify.")
         if tx.ict_datetime:
             try:
                 trade_date, trade_time = convert_ict_to_us_trading_date(tx.ict_datetime)
             except ValueError:
-                warnings.append(f"แปลงเวลา ICT ไม่ได้ ({tx.ict_datetime}) ใช้เวลาเดิมของ {tx.ticker}")
+                warnings.append(f"Unable to parse ICT timestamp ({tx.ict_datetime}); kept original time for {tx.ticker}")
 
         # ตรวจความสอดคล้องของ shares * price กับ total_amount_usd (ถ้ามี)
         if tx.total_amount_usd is not None and tx.total_amount_usd > 0:
@@ -168,7 +168,7 @@ def _postprocess_batch(batch: TransactionBatch) -> tuple[List[dict], List[str]]:
             if diff_ratio > 0.05:
                 warnings.append(
                     f"⚠️ {tx.ticker} ({trade_date}): shares×price (${calc:.2f}) "
-                    f"ต่างจากยอดที่ระบุ (${tx.total_amount_usd:.2f}) เกิน 5% กรุณาตรวจสอบก่อนยืนยัน"
+                    f"differs from stated total (${tx.total_amount_usd:.2f}) by >5% — please review before confirming"
                 )
 
         results.append(
@@ -193,21 +193,21 @@ def parse_transactions_from_image(image_bytes: bytes, mime_type: str = "image/pn
     today_str = datetime.now(ICT).strftime("%Y-%m-%d")
 
     prompt = (
-        f"วันนี้คือ {today_str} (เวลาไทย ICT)\n"
-        "แกะรายการซื้อ/ขายหุ้นสหรัฐฯ จากภาพแคปหน้าจอแอป Dime! เป็น JSON ตาม schema:\n"
-        "กฎเข้มงวด:\n"
-        "1. รับเฉพาะหน้า Activity / Order History (รายการ Buy / Sell ที่สำเร็จแล้ว)\n"
-        "   - ถ้าภาพนี้คือหน้าสรุปพอร์ต (My Ports / Assets / Outstanding Shares / Cost per Share) "
-        "ให้ตั้ง is_portfolio_summary_screen = true และคืน transactions เป็นลิสต์ว่าง []\n"
-        "2. คงชื่อ Ticker ตามภาพเป๊ะ ๆ ห้ามเปลี่ยนชื่อหุ้นเด็ดขาด (เช่น GOOGL ต้องคงเป็น GOOGL ห้ามเปลี่ยนเป็น GOOG)\n"
-        "3. ข้ามรายการที่ไม่ใช่การซื้อขายหุ้น: Dividend, Dividend Withholding Tax, SEC Fee, TAF Fee, รายการที่ Cancelled/Rejected\n"
-        "4. ราคา price ต้องใช้ Executed Price (USD) เสมอ ไม่ใช่ยอดเงินบาท (THB)\n"
-        "5. ถ้าในภาพมีวันเวลาไทย เช่น '16 Jun 2026 - 12:14:27 AM' ให้แปลงเป็นรูปแบบ 24 ชม. "
-        "ใส่ใน ict_datetime เช่น '2026-06-16 00:14:27' (แปลง พ.ศ. เป็น ค.ศ. เสมอ)\n"
-        "6. ห้ามเดาตัวเลขที่ไม่ปรากฏในภาพ\n"
+        f"Today is {today_str} (Thailand ICT).\n"
+        "Extract U.S. stock BUY/SELL transactions from this Dime! app screenshot into JSON matching the schema:\n"
+        "Strict rules:\n"
+        "1. Accept ONLY Activity / Order History screens (completed Buy / Sell orders).\n"
+        "   - If this image is a portfolio summary screen (My Ports / Assets / Outstanding Shares / Cost per Share), "
+        "set is_portfolio_summary_screen = true and return transactions as an empty list [].\n"
+        "2. Keep the exact ticker shown in the image (e.g., keep GOOGL as GOOGL, never change to GOOG).\n"
+        "3. Ignore non-trade items: Dividend, Dividend Withholding Tax, SEC Fee, TAF Fee, and Cancelled/Rejected orders.\n"
+        "4. Always use Executed Price (USD) for price, never the THB total.\n"
+        "5. If a Thailand ICT timestamp is shown (e.g., '16 Jun 2026 - 12:14:27 AM'), convert it to 24-hour format "
+        "in ict_datetime (e.g., '2026-06-16 00:14:27'; always convert Buddhist Era years to CE).\n"
+        "6. Never guess numbers that are not visible in the screenshot.\n"
     )
     if hint:
-        prompt += f"\nคำใบ้เพิ่มเติมจากผู้ใช้: {hint}\n"
+        prompt += f"\nAdditional user hint: {hint}\n"
 
     resp = _generate_with_retry(
         client,
@@ -231,14 +231,14 @@ def parse_transactions_from_text(user_text: str) -> tuple[List[dict], List[str]]
     today_ict = datetime.now(ICT).strftime("%Y-%m-%d")
 
     prompt = (
-        f"วันนี้คือ {today_ict} (ICT) / {today_ny} (ตลาดสหรัฐฯ NY)\n"
-        "แปลงข้อความรายการซื้อ/ขายหุ้นด้านล่างเป็น JSON ตาม schema:\n"
-        "- รองรับหลายรายการในข้อความเดียว\n"
-        "- คงชื่อ Ticker ตามที่ผู้ใช้พิมพ์เป๊ะ ๆ ห้ามแปลง GOOGL เป็น GOOG\n"
-        "- ถ้าผู้ใช้บอก 'ซื้อ NVDA 500 ดอลลาร์ ที่ราคา 125' ให้คำนวณ shares = 500 / 125 = 4.0 และใส่ total_amount_usd = 500\n"
-        "- ถ้าไม่ระบุวันที่ ให้ใช้วันซื้อขายตลาดสหรัฐฯ ปัจจุบัน (" + today_ny + ")\n"
-        "- แปลง พ.ศ. เป็น ค.ศ. เสมอ\n\n"
-        f"ข้อความผู้ใช้:\n{user_text}"
+        f"Today is {today_ict} (ICT) / {today_ny} (U.S. market NY).\n"
+        "Parse the stock BUY/SELL text below (English or Thai input) into JSON matching the schema:\n"
+        "- Support multiple transactions in a single message.\n"
+        "- Keep the exact ticker typed by the user (never convert GOOGL to GOOG).\n"
+        "- If the user specifies a dollar amount and price (e.g., 'Buy NVDA $500 at $125'), compute shares = 500 / 125 = 4.0 and set total_amount_usd = 500.\n"
+        "- If no date is specified, use the current U.S. market date (" + today_ny + ").\n"
+        "- Always convert Buddhist Era (BE) years to CE.\n\n"
+        f"User text:\n{user_text}"
     )
 
     resp = _generate_with_retry(
