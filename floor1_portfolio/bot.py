@@ -177,7 +177,8 @@ def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
     )
 
     pos_lines = [
-        f"`{p['ticker']:<5}` ${p['market_value']:,.2f} ({p['weight_pct']:.1f}%) · {p['pnl_pct']:+.2f}% · Avg `${p['avg_cost']:,.2f}` → `${p['price']:,.2f}`"
+        f"`{p['ticker']:<5}` **${p['market_value']:,.2f}** ({p['weight_pct']:.1f}%) · **{p['pnl_pct']:+.2f}%**\n"
+        f"↳ Avg `${p['avg_cost']:,.2f}` → `${p['price']:,.2f}`"
         for p in s["positions"]
     ]
     embed.add_field(name="3) Holdings Allocation", value="\n".join(pos_lines) or "-", inline=False)

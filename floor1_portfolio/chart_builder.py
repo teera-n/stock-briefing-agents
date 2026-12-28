@@ -101,7 +101,7 @@ def render_discord_chart(payload: Dict[str, Any], tf: str = "ALL") -> io.BytesIO
 
 
 _HTML_TEMPLATE = """<!DOCTYPE html>
-<html lang="th">
+<html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
