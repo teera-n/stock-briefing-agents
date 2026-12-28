@@ -185,6 +185,16 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       <tbody id="posBody"></tbody>
     </table>
   </div>
+
+  <div class="chart-box">
+    <div class="k" style="margin-bottom:10px;">Monthly Portfolio Growth (incl. DCA)</div>
+    <table>
+      <thead>
+        <tr><th>Month</th><th>Net Deposit</th><th>Cost Basis</th><th>End Value</th><th>Total P/L</th><th>MoM Change</th></tr>
+      </thead>
+      <tbody id="monthlyBody"></tbody>
+    </table>
+  </div>
 </div>
 
 <script>
@@ -330,6 +340,42 @@ function renderStatic() {
     </tr>
   `).join("");
 
+  const byMonth = new Map();
+  for (const r of (PAYLOAD.daily || [])) {
+    const m = String(r.date || "").slice(0, 7);
+    if (!m) continue;
+    const prev = byMonth.get(m) || { month: m, netDeposit: 0, costBasis: 0, endValue: 0, realizedPnl: 0 };
+    prev.netDeposit += Number(r.net_cash_flow || 0);
+    prev.costBasis = Number(r.cost_basis ?? prev.costBasis);
+    prev.endValue = Number(r.value ?? prev.endValue);
+    prev.realizedPnl = Number(r.realized_pnl ?? prev.realizedPnl);
+    byMonth.set(m, prev);
+  }
+  const months = Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month));
+  let prevEnd = null;
+  const mBody = document.getElementById("monthlyBody");
+  mBody.innerHTML = months.map(row => {
+    const totalPnl = (row.endValue - row.costBasis) + row.realizedPnl;
+    const pnlPct = row.costBasis > 0 ? (totalPnl / row.costBasis) * 100 : 0;
+    let momHtml = `<span class="muted">—</span>`;
+    if (prevEnd !== null) {
+      const diff = row.endValue - prevEnd;
+      const pct = prevEnd > 0 ? (diff / prevEnd) * 100 : 0;
+      momHtml = `<span class="${cls(diff)}">${fmtUsd(diff)} (${fmtPct(pct)})</span>`;
+    }
+    prevEnd = row.endValue;
+    return `
+      <tr>
+        <td><strong>${row.month}</strong></td>
+        <td>${fmtUsd(row.netDeposit)}</td>
+        <td>${fmtUsd(row.costBasis)}</td>
+        <td>${fmtUsd(row.endValue)}</td>
+        <td class="${cls(totalPnl)}">${fmtUsd(totalPnl)} (${fmtPct(pnlPct)})</td>
+        <td>${momHtml}</td>
+      </tr>
+    `;
+  }).join("");
+
   const chips = document.getElementById("chipsBar");
   const list = [
     ["^GSPC", "S&P 500"],
@@ -373,7 +419,7 @@ function renderCharts() {
     <div class="card"><div class="k">Portfolio Value</div><div class="v">${fmtUsd(s.current_value)}</div><div class="s">Active Cost Basis: ${fmtUsd(s.active_cost_basis)}</div></div>
     <div class="card"><div class="k">Unrealized P/L</div><div class="v ${cls(s.unrealized_pnl)}">${fmtUsd(s.unrealized_pnl)}</div><div class="s ${cls(s.unrealized_pnl_pct)}">${fmtPct(s.unrealized_pnl_pct)} (open positions)</div></div>
     <div class="card"><div class="k">Realized / Total P/L</div><div class="v ${cls(s.total_pnl)}">${fmtUsd(s.total_pnl)}</div><div class="s">Closed Realized: ${fmtUsd(s.realized_pnl)}</div></div>
-    <div class="card"><div class="k">Portfolio TWR (${currentTF})</div><div class="v ${cls(sl.twrEnd)}">${fmtPct(sl.twrEnd)}</div><div class="s">S&P 500: ${fmtPct(sl.spEnd)} · XIRR: ${s.xirr_all_pct != null ? fmtPct(s.xirr_all_pct) : "N/A"}</div></div>
+    <div class="card"><div class="k">Portfolio TWR (${currentTF})</div><div class="v ${cls(sl.twrEnd)}">${fmtPct(sl.twrEnd)}</div><div class="s">S&P 500: ${fmtPct(sl.spEnd)}<br>XIRR: ${s.xirr_all_pct != null ? fmtPct(s.xirr_all_pct) : "N/A"}</div></div>
     <div class="card"><div class="k">Excess Return vs S&P 500</div><div class="v ${cls(excess)}">${fmtPct(excess)}</div><div class="s">Period Net Cash Flow: ${fmtUsd(sl.netCF)}</div></div>
     <div class="card"><div class="k">Max Drawdown (${currentTF})</div><div class="v neg">${sl.maxDD.toFixed(2)}%</div><div class="s">Current: ${sl.curDD.toFixed(2)}%</div></div>
   `;
