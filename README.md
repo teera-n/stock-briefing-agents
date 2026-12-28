@@ -36,7 +36,7 @@ Each workflow run serializes agent timings, summaries, and status metadata into 
 
 | Campus View (`HQ`) | Latest Run Replay (`1F — Market Briefing Wing`) |
 | :---: | :---: |
-| ![NOWORK PARK HQ](assets/dashboard-hq.png) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png?v=20261228) |
+| ![NOWORK PARK HQ](assets/dashboard-hq.png?v=20261228) | ![NOWORK PARK 1F Replay](assets/dashboard-1f.png?v=20261228) |
 
 #### Latest Run Replay (`3F — AI R&D Lab`)
 ![NOWORK PARK 3F Replay](assets/dashboard-3f.png?v=20261228)
