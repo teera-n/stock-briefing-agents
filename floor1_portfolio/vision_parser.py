@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 import uuid
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -16,6 +17,54 @@ load_dotenv()
 
 ICT = ZoneInfo("Asia/Bangkok")
 NY_TZ = ZoneInfo("America/New_York")
+
+
+def _candidate_models() -> List[str]:
+    primary = _model_name()
+    env_fallbacks = [
+        m.strip()
+        for m in os.getenv("GEMINI_FALLBACK_MODELS", "").split(",")
+        if m.strip()
+    ]
+    defaults = [
+        os.getenv("GEMINI_MODEL", "").strip(),
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ]
+    seen: List[str] = []
+    for m in [primary, *env_fallbacks, *defaults]:
+        if m and m not in seen:
+            seen.append(m)
+    return seen
+
+
+def _generate_with_retry(client, contents, config, retries_per_model: int = 2):
+    last_err: Optional[Exception] = None
+    for model_name in _candidate_models():
+        for attempt in range(retries_per_model):
+            try:
+                return client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as e:
+                last_err = e
+                msg = str(e).upper()
+                if "404" in msg or "NOT_FOUND" in msg:
+                    break
+                is_transient = any(
+                    k in msg
+                    for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "OVERLOADED", "504", "DEADLINE")
+                )
+                if is_transient:
+                    if attempt < retries_per_model - 1:
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    break
+                raise
+    raise last_err if last_err else RuntimeError("All Gemini models failed")
 
 
 class ParsedTransaction(BaseModel):
@@ -160,8 +209,8 @@ def parse_transactions_from_image(image_bytes: bytes, mime_type: str = "image/pn
     if hint:
         prompt += f"\nคำใบ้เพิ่มเติมจากผู้ใช้: {hint}\n"
 
-    resp = client.models.generate_content(
-        model=_model_name(),
+    resp = _generate_with_retry(
+        client,
         contents=[
             types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
             prompt,
@@ -192,8 +241,8 @@ def parse_transactions_from_text(user_text: str) -> tuple[List[dict], List[str]]
         f"ข้อความผู้ใช้:\n{user_text}"
     )
 
-    resp = client.models.generate_content(
-        model=_model_name(),
+    resp = _generate_with_retry(
+        client,
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
