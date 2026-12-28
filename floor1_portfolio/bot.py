@@ -138,30 +138,30 @@ def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
     note_str = f" · {sl['period_note']}" if sl["period_note"] else ""
     embed = discord.Embed(
         title=f"📈 Portfolio Report ({sl['tf']})",
-        description=f"อัปเดตล่าสุด: `{s['updated_at_ict']}` · ตั้งแต่วันแรก `{s['inception_date']}`{note_str}",
+        description=f"Updated: `{s['updated_at_ict']}` · Inception `{s['inception_date']}`{note_str}",
         color=color,
     )
 
     embed.add_field(
-        name="1) ยอดเงินและกำไร/ขาดทุน",
+        name="1) Valuation & P/L",
         value=(
-            f"• มูลค่าพอร์ต: **${s['current_value']:,.2f}**\n"
-            f"• ต้นทุนหุ้นที่ถือ: **${s['active_cost_basis']:,.2f}**\n"
+            f"• Portfolio Value: **${s['current_value']:,.2f}**\n"
+            f"• Active Cost Basis: **${s['active_cost_basis']:,.2f}**\n"
             f"• Unrealized P/L: **${s['unrealized_pnl']:+,.2f} ({s['unrealized_pnl_pct']:+.2f}%)**\n"
-            f"• Realized P/L (ปิดจบแล้ว): **${s['realized_pnl']:+,.2f}**\n"
-            f"• Total P/L สุทธิ: **${s['total_pnl']:+,.2f}**\n"
-            f"• ช่วง `{sl['tf']}`: ซื้อ `${sl['buys_in_period']:,.2f}` | ขาย `${sl['sells_in_period']:,.2f}`"
+            f"• Realized P/L (Closed): **${s['realized_pnl']:+,.2f}**\n"
+            f"• Net Total P/L: **${s['total_pnl']:+,.2f}**\n"
+            f"• Period `{sl['tf']}`: Buys `${sl['buys_in_period']:,.2f}` | Sells `${sl['sells_in_period']:,.2f}`"
         ),
         inline=False,
     )
 
     embed.add_field(
-        name="2) ผลตอบแทนเทียบดัชนี (Performance & Risk)",
+        name="2) Performance & Risk",
         value=(
             f"• Portfolio TWR ({sl['tf']}): **{sl['twr_pct']:+.2f}%**\n"
             f"• S&P 500 ({sl['tf']}): **{sl['sp500_pct']:+.2f}%**\n"
             f"• Excess Return vs S&P 500: **{sl['excess_return_sp500_pct']:+.2f}%**\n"
-            f"• Max Drawdown ({sl['tf']}): **{sl['max_drawdown_pct']:.2f}%** (ปัจจุบัน `{sl['current_drawdown_pct']:.2f}%`)"
+            f"• Max Drawdown ({sl['tf']}): **{sl['max_drawdown_pct']:.2f}%** (Current `{sl['current_drawdown_pct']:.2f}%`)"
         ),
         inline=False,
     )
@@ -170,10 +170,10 @@ def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
         f"`{p['ticker']:<5}` ${p['market_value']:,.2f} ({p['weight_pct']:.1f}%) · {p['pnl_pct']:+.2f}%"
         for p in s["positions"]
     ]
-    embed.add_field(name="3) สัดส่วนหุ้นในพอร์ต", value="\n".join(pos_lines) or "-", inline=False)
+    embed.add_field(name="3) Holdings Allocation", value="\n".join(pos_lines) or "-", inline=False)
 
     if s.get("warnings"):
-        embed.add_field(name="⚠️ คำเตือนข้อมูล", value="\n".join(s["warnings"][:3]), inline=False)
+        embed.add_field(name="⚠️ Data Warnings", value="\n".join(s["warnings"][:3]), inline=False)
 
     embed.set_image(url="attachment://portfolio_chart.png")
     return embed
@@ -181,13 +181,13 @@ def _build_port_embed(payload: dict, tf: str = "ALL") -> discord.Embed:
 
 async def _fetch_channel_context(channel_id: int, limit: int = 8) -> str:
     if not channel_id:
-        return "(ไม่ได้ตั้งค่า Channel ID)"
+        return "(Channel ID not configured)"
     ch = bot.get_channel(channel_id)
     if ch is None:
         try:
             ch = await bot.fetch_channel(channel_id)
         except Exception:
-            return f"(ไม่สามารถเข้าถึงห้อง {channel_id})"
+            return f"(Unable to access channel {channel_id})"
 
     blocks: List[str] = []
     async for m in ch.history(limit=limit):
@@ -204,7 +204,7 @@ async def _fetch_channel_context(channel_id: int, limit: int = 8) -> str:
         if parts:
             ts = m.created_at.strftime("%Y-%m-%d")
             blocks.append(f"({ts}) " + "\n".join(parts))
-    return "\n---\n".join(blocks) if blocks else "(ไม่มีข้อความล่าสุด)"
+    return "\n---\n".join(blocks) if blocks else "(No recent messages)"
 
 
 def _format_verified_fact_header(s: dict) -> str:
@@ -213,13 +213,13 @@ def _format_verified_fact_header(s: dict) -> str:
         for p in s["positions"]
     )
     return (
-        f"📊 **ข้อมูลพอร์ตยืนยัน ณ {s['updated_at_ict']}**\n"
-        f"• มูลค่าพอร์ต: **${s['current_value']:,.2f}** (ต้นทุนหุ้นที่ถือ `${s['active_cost_basis']:,.2f}`)\n"
+        f"📊 **Verified Portfolio Snapshot ({s['updated_at_ict']})**\n"
+        f"• Value: **${s['current_value']:,.2f}** (Cost Basis `${s['active_cost_basis']:,.2f}`)\n"
         f"• Unrealized P/L: **${s['unrealized_pnl']:+,.2f} ({s['unrealized_pnl_pct']:+.2f}%)** | "
         f"Realized P/L: **${s['realized_pnl']:+,.2f}** | Total P/L: **${s['total_pnl']:+,.2f}**\n"
         f"• TWR (ALL): **{s['twr_all_pct']:+.2f}%** vs S&P 500 **{s['sp500_all_pct']:+.2f}%** "
         f"(Excess **{s['excess_return_sp500_all_pct']:+.2f}%**) | Max DD **{s['max_drawdown_all_pct']:.2f}%**\n"
-        f"• สัดส่วน: {pos_str}\n"
+        f"• Allocation: {pos_str}\n"
         f"────────────────────────"
     )
 
@@ -233,7 +233,7 @@ async def on_ready():
 
 @bot.command(name="port")
 async def cmd_port(ctx: commands.Context, tf: str = "ALL"):
-    msg = await ctx.send(f"⏳ กำลังดึงราคาและคำนวณพอร์ต ({tf.upper()})...")
+    msg = await ctx.send(f"⏳ Fetching prices and calculating portfolio ({tf.upper()})...")
     try:
         payload = await asyncio.to_thread(build_portfolio_data)
         await asyncio.to_thread(generate_html_dashboard, payload, DASHBOARD_PATH)
@@ -242,7 +242,7 @@ async def cmd_port(ctx: commands.Context, tf: str = "ALL"):
         await msg.delete()
         await ctx.send(embed=embed, file=discord.File(png_buf, filename="portfolio_chart.png"))
     except Exception as e:
-        await msg.edit(content=f"⚠️ คำนวณพอร์ตไม่สำเร็จ: `{e}`")
+        await msg.edit(content=f"⚠️ Portfolio calculation failed: `{e}`")
 
 
 @bot.command(name="chart")
@@ -369,17 +369,17 @@ async def cmd_add(ctx: commands.Context, *, text: str = ""):
 @bot.command(name="ai")
 async def cmd_ai(ctx: commands.Context, *, question: str = ""):
     if not question.strip():
-        await ctx.send("พิมพ์คำถามต่อท้าย `!ai` ได้เลยครับ เช่น `!ai วิเคราะห์พอร์ตเทียบข่าว 1F ล่าสุด`")
+        await ctx.send("Ask anything after `!ai` — e.g. `!ai compare my portfolio to the latest 1F briefing`")
         return
 
-    msg = await ctx.send("🧠 กำลังดึงข้อมูลพอร์ต + ข่าว 1F + งานวิจัย 3F...")
+    msg = await ctx.send("🧠 Loading portfolio snapshot, 1F market context, and 3F research...")
     try:
         if DEFAULT_SUMMARY_PATH.exists():
             summary = json.loads(DEFAULT_SUMMARY_PATH.read_text(encoding="utf-8"))
         else:
             summary = (await asyncio.to_thread(build_portfolio_data))["summary"]
     except Exception as e:
-        await msg.edit(content=f"⚠️ โหลดข้อมูลพอร์ตไม่สำเร็จ: `{str(e)[:500]}`")
+        await msg.edit(content=f"⚠️ Failed to load portfolio data: `{str(e)[:500]}`")
         return
 
     fact_header = _format_verified_fact_header(summary)
@@ -387,14 +387,16 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
     ctx_3f = await _fetch_channel_context(CHANNEL_3F_ID, limit=5)
 
     prompt = (
-        "คุณคือนักวิเคราะห์พอร์ตการลงทุนของระบบ NOWORK\n"
-        "หมายเหตุสำคัญ: ระบบได้แสดงบล็อกตัวเลขสรุปพอร์ตจริงไว้ด้านบนของข้อความให้ผู้ใช้แล้ว\n"
-        "- ห้ามคำนวณตัวเลขสรุปพอร์ตใหม่หรือปน Unrealized P/L กับ Total P/L\n"
-        "- ให้เขียนเฉพาะ 'บทวิเคราะห์และความเชื่อมโยง' ที่กระชับ ตรงประเด็น อ้างอิงข่าว 1F และงานวิจัย 3F ที่ให้ไว้\n\n"
-        f"=== ข้อมูลพอร์ตจริง (JSON) ===\n{json.dumps(summary, ensure_ascii=False)}\n\n"
-        f"=== บริบทข่าวตลาด 1F ล่าสุด ===\n{ctx_1f}\n\n"
-        f"=== บริบทงานวิจัย AI 3F ล่าสุด ===\n{ctx_3f}\n\n"
-        f"=== คำถามของผู้ใช้ ===\n{question}"
+        "You are the NOWORK 1F portfolio and market analyst inside Discord.\n"
+        "Important: The verified portfolio summary block is already rendered above your reply.\n"
+        "Rules:\n"
+        "- Language: Mirror the user's language (Thai -> Thai, English -> US English). Keep tickers and financial/technical terms (e.g., TWR, drawdown, bps, RVol) in English.\n"
+        "- Mobile formatting: Lead directly with the answer in 3-5 crisp, scannable bullets (no filler intro/outro; target under ~1,200 characters unless asked for a deep dive).\n"
+        "- Strict grounding: Never recalculate portfolio totals or mix Unrealized P/L with Total P/L. Use only the verified portfolio JSON and the 1F/3F context below; briefly note if relevant data is missing or stale.\n\n"
+        f"=== VERIFIED PORTFOLIO DATA (JSON) ===\n{json.dumps(summary, ensure_ascii=False)}\n\n"
+        f"=== LATEST 1F MARKET CONTEXT ===\n{ctx_1f}\n\n"
+        f"=== LATEST 3F AI R&D CONTEXT ===\n{ctx_3f}\n\n"
+        f"=== USER QUESTION ===\n{question}"
     )
 
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
@@ -405,9 +407,9 @@ async def cmd_ai(ctx: commands.Context, *, question: str = ""):
         resp = await asyncio.to_thread(
             lambda: client.models.generate_content(model=model, contents=prompt)
         )
-        analysis = (resp.text or "ไม่ได้รับคำตอบจากโมเดล").strip()
+        analysis = (resp.text or "No response returned from the model.").strip()
     except Exception as e:
-        await msg.edit(content=f"⚠️ เรียก Gemini ไม่สำเร็จ: `{e}`")
+        await msg.edit(content=f"⚠️ Gemini API request failed: `{e}`")
         return
 
     full_reply = f"{fact_header}\n{analysis}"
