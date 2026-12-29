@@ -166,7 +166,13 @@ def fetch_stock_data(ticker: str) -> str:
                 else:
                     nearest = max(targets)
                     gap_pct = ((latest_close - nearest) / nearest) * 100
-                    line += f" | Targets {targets}: +{gap_pct:.2f}% above nearest (${nearest})"
+                    if gap_pct <= 5.0:
+                        line += (
+                            f" | PROXIMITY ALERT: APPROACHING ${nearest} "
+                            f"(+{gap_pct:.2f}% away; targets {targets})"
+                        )
+                    else:
+                        line += f" | Targets {targets}: +{gap_pct:.2f}% above nearest (${nearest})"
 
             return line
         except Exception as e:
@@ -390,7 +396,7 @@ Exact Structure:
 (Sorted by materiality — highest impact first)
 
 ### 3. Watchlist
-(`AAPL` price, exact distance/alert vs targets $312 / $302 / $292, and key catalyst if any)
+(`AAPL` price, exact distance vs targets $312 / $302 / $292 — highlight **PROXIMITY ALERT** if within 5% or **TARGET HIT** if at/below target; keep it one crisp line if outside 5%, plus key catalyst if any)
 
 ### 4. What to Watch
 (Max 3 concrete catalysts or levels to monitor next session)"""),
